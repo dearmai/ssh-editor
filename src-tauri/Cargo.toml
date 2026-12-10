@@ -1,6 +1,6 @@
 [package]
 name = "ssh-editor"
-version = "0.2.1"
+version = "0.2.2"
 description = "SSH Remote File Editor"
 authors = ["rinjae"]
 edition = "2021"
