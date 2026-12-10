@@ -42,6 +42,7 @@ docs/*
 !docs/work-log-0.1.1.md
 !docs/work-log-0.2.0.md
 !docs/retrospective-0.2.0.md
+!docs/work-log-0.2.1.md
 
 # ── 코드 서명 개인 키 (docs/codesign.md) ───────
 *.pfx
