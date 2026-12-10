@@ -34,16 +34,18 @@ function setup(choice = '취소', remaining = 0) {
   };
   const message = mock.fn(async () => choice);
   const sshDisconnect = mock.fn(async () => {});
+  const sshConnect = mock.fn(async () => 'new-session');
+  const createSession = mock.fn(async () => 'term');
   const closeConnectionSessions = mock.fn(async () => {});
   const clearConnection = mock.fn();
   const dependencies = {
     zustand: { create },
     '@tauri-apps/plugin-dialog': { message },
     '../utils/confirmUnsavedChanges': { confirmUnsavedChanges },
-    '../ipc/commands': { sshDisconnect },
+    '../ipc/commands': { sshDisconnect, sshConnect, sshFileAccess: async () => 'sftp' },
     '../utils/proxyJump': { parseProxyJump: () => [] },
     './editorStore': { useEditorStore: { getState: () => editor } },
-    './terminalStore': { useTerminalStore: { getState: () => ({ closeConnectionSessions }) } },
+    './terminalStore': { useTerminalStore: { getState: () => ({ closeConnectionSessions, createSession }) } },
     './fileTreeStore': { useFileTreeStore: { getState: () => ({ clearConnection }) } },
     './logStore': { log: { info() {}, warn() {}, error() {} } },
   };
@@ -62,7 +64,7 @@ function setup(choice = '취소', remaining = 0) {
     })),
     selectedSessionId: 'server-a',
   });
-  return { store, editor, message, sshDisconnect, closeConnectionSessions, clearConnection };
+  return { store, editor, message, sshDisconnect, closeConnectionSessions, clearConnection, createSession };
 }
 
 function assertKept({ store, editor, sshDisconnect, closeConnectionSessions, clearConnection }) {
@@ -128,4 +130,17 @@ test('재접속 실패 후 세션 종료에서도 취소하면 파일과 복구 
   await ctx.store.getState().resolveReconnect('close');
   assertKept(ctx);
   assert.equal(ctx.store.getState().reconnect.sessionId, 'server-a');
+});
+
+test('일반 서버 접속은 기본 터미널을 연다', async () => {
+  const ctx = setup();
+  await ctx.store.getState().connect({ id: 'p', name: 'p', hostname: 'h', port: 22, username: 'u', authType: 'agent' });
+  assert.equal(ctx.createSession.mock.callCount(), 1);
+});
+
+test('SFTP 전용 서버 접속은 터미널을 만들지 않는다', async () => {
+  const ctx = setup();
+  await ctx.store.getState().connect({ id: 'p', name: 'p', hostname: 'h', port: 22, username: 'u', authType: 'agent', sftpOnly: true });
+  assert.equal(ctx.createSession.mock.callCount(), 0);
+  assert.equal(ctx.store.getState().selectedSessionId, 'new-session');
 });

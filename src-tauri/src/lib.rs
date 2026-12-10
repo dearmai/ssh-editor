@@ -3,6 +3,7 @@ mod config;
 mod error;
 mod file_assoc;
 mod file_view;
+mod license;
 use file_view::*;
 use file_assoc::{file_assoc_open_defaults, file_assoc_set, file_assoc_status};
 mod local_crypto;
@@ -83,6 +84,11 @@ mod menu_tests {
 
 /// 종료 절차 시작 — 열린 모든 창에 확인을 요청한다 (미저장 문서 저장·확인은 프론트가 수행)
 fn start_exit_flow(app: &tauri::AppHandle) {
+    // 라이선스 화면에는 미저장 문서가 없고 종료 확인(exit_vote)도 막혀 있으므로 바로 종료
+    if !app.state::<license::LicenseState>().is_licensed() {
+        app.exit(0);
+        return;
+    }
     let labels: HashSet<String> = app.webview_windows().keys().cloned().collect();
     if labels.is_empty() {
         app.exit(0);
@@ -112,6 +118,83 @@ pub fn run(startup_args: Option<StartupArgs>) {
         Startup::Normal => None,
     };
     storage::initialize().expect("설정 디렉터리를 준비할 수 없습니다. 실행파일 폴더의 쓰기 권한을 확인하세요.");
+    let handler: Box<dyn Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync> =
+        Box::new(tauri::generate_handler![
+            // 라이선스
+            license::license_status,
+            license::license_register,
+            // 연결 관리
+            ssh_connect,
+            ssh_disconnect,
+            ssh_ping,
+            ssh_health_check,
+            ssh_reconnect,
+            ssh_file_access,
+            open_new_window,
+            get_active_connections,
+            load_ssh_config,
+            load_profiles,
+            save_profile,
+            delete_profile,
+            // SFTP
+            sftp_list_dir,
+            path_home,
+            sftp_read_file,
+            sftp_log_chunk,
+            sftp_log_search,
+            sftp_write_file,
+            sftp_stat,
+            sftp_create_file,
+            sftp_delete_path,
+            sftp_rename_path,
+            sftp_copy_path,
+            sftp_create_dir,
+            sftp_probe,
+            sftp_exists,
+            sftp_check_write_access,
+            sftp_upload,
+            sftp_upload_data_chunk,
+            sftp_abort_upload_data,
+            transfer_cancel,
+            sftp_download,
+            sftp_download_dir,
+            // 터미널
+            terminal_create,
+            terminal_write,
+            terminal_close,
+            terminal_resize,
+            terminal_prepare_upload,
+            // 기타
+            take_open_files,
+            local_read_file,
+            text_encoding::text_read_file,
+            text_encoding::text_write_file,
+            text_encoding::text_encoded_lengths,
+            local_write_file,
+            local_stat,
+            local_list_dir,
+            local_crypto_plan,
+            local_crypto_batch,
+            take_crypto_request,
+            local_probe,
+            local_read_text,
+            local_read_bytes,
+            local_search,
+            sftp_read_bytes,
+            local_line_index,
+            local_read_lines,
+            local_read_segment,
+            local_write_segment,
+            explorer_menu_status,
+            explorer_menu_set,
+            get_startup_args,
+            read_clipboard_uploads,
+            exit_vote,
+            // 파일 연결 (Windows)
+            file_assoc_status,
+            file_assoc_set,
+            file_assoc_open_defaults,
+        ]);
     let builder = tauri::Builder::default();
     #[cfg(target_os = "linux")]
     let builder = builder.plugin(webview_recovery::plugin());
@@ -134,7 +217,9 @@ pub fn run(startup_args: Option<StartupArgs>) {
         .manage(PendingCrypto(Mutex::new(crypto_request)))
         .manage(ExitVoteState(Mutex::new(None)))
         .manage(MenuWindowState(Mutex::new(None)))
+        .manage(license::LicenseState(std::sync::atomic::AtomicBool::new(false)))
         .setup(|app| {
+            license::initialize(app.handle());
             file_assoc::startup_maintenance();
             explorer_menu_maintenance();
             let prefs_item = MenuItemBuilder::with_id("preferences", "환경설정...")
@@ -276,79 +361,19 @@ pub fn run(startup_args: Option<StartupArgs>) {
 
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![
-            // 연결 관리
-            ssh_connect,
-            ssh_disconnect,
-            ssh_ping,
-            ssh_health_check,
-            ssh_reconnect,
-            ssh_file_access,
-            open_new_window,
-            get_active_connections,
-            load_ssh_config,
-            load_profiles,
-            save_profile,
-            delete_profile,
-            // SFTP
-            sftp_list_dir,
-            path_home,
-            sftp_read_file,
-            sftp_log_chunk,
-            sftp_log_search,
-            sftp_write_file,
-            sftp_stat,
-            sftp_create_file,
-            sftp_delete_path,
-            sftp_rename_path,
-            sftp_copy_path,
-            sftp_create_dir,
-            sftp_probe,
-            sftp_exists,
-            sftp_check_write_access,
-            sftp_upload,
-            sftp_upload_data_chunk,
-            sftp_abort_upload_data,
-            transfer_cancel,
-            sftp_download,
-            sftp_download_dir,
-            // 터미널
-            terminal_create,
-            terminal_write,
-            terminal_close,
-            terminal_resize,
-            terminal_prepare_upload,
-            // 기타
-            take_open_files,
-            local_read_file,
-            text_encoding::text_read_file,
-            text_encoding::text_write_file,
-            text_encoding::text_encoded_lengths,
-            local_write_file,
-            local_stat,
-            local_list_dir,
-            local_crypto_plan,
-            local_crypto_batch,
-            take_crypto_request,
-            local_probe,
-            local_read_text,
-            local_read_bytes,
-            local_search,
-            sftp_read_bytes,
-            local_line_index,
-            local_read_lines,
-            local_read_segment,
-            local_write_segment,
-            explorer_menu_status,
-            explorer_menu_set,
-            get_startup_args,
-            read_clipboard_uploads,
-            exit_vote,
-            // 파일 연결 (Windows)
-            file_assoc_status,
-            file_assoc_set,
-            file_assoc_open_defaults,
-        ])
+        .invoke_handler(move |invoke| {
+            // 라이선스가 없으면 라이선스 화면용 명령 외에는 모두 거부한다
+            let licensed = invoke
+                .message
+                .webview()
+                .state::<license::LicenseState>()
+                .is_licensed();
+            if !licensed && !license::is_open_command(invoke.message.command()) {
+                invoke.resolver.reject("라이선스를 등록한 뒤 사용할 수 있습니다.");
+                return true;
+            }
+            handler(invoke)
+        })
         .build(tauri::generate_context!())
         .expect("SSH Editor 실행 오류")
         .run(|app, event| {

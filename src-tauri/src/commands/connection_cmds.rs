@@ -1,7 +1,7 @@
 use crate::config::{parse_ssh_config, ConnectionProfile, SshConfigHost};
 use crate::error::{AppError, AppResult};
 use crate::ssh::shell_fs::StatTool;
-use crate::ssh::{ping_server, reconnect_session, ssh_connect_inner, PingInfo, SshConnectionPool};
+use crate::ssh::{check_alive, ping_server, reconnect_session, ssh_connect_inner, PingInfo, SshConnectionPool};
 use serde::{Deserialize, Serialize};
 use tauri::{State, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_store::StoreExt;
@@ -59,7 +59,7 @@ pub async fn ssh_ping(
     ping_server(&session).await
 }
 
-/// 세션 생존 여부 점검. 5초 내 ping이 성공하면 true, 아니면(끊김/타임아웃/세션 없음) false.
+/// 세션 생존 여부 점검. 5초 내 exec 채널이 왕복하면 true, 아니면(끊김/타임아웃/세션 없음) false.
 /// 창 복귀 시 연결 끊김을 빠르게 감지하기 위한 용도.
 #[tauri::command]
 pub async fn ssh_health_check(
@@ -70,11 +70,7 @@ pub async fn ssh_health_check(
         Some(s) => s.value().clone(),
         None => return Ok(false),
     };
-    let alive = matches!(
-        tokio::time::timeout(std::time::Duration::from_secs(5), ping_server(&session)).await,
-        Ok(Ok(_))
-    );
-    Ok(alive)
+    Ok(check_alive(&session).await)
 }
 
 /// 동일한 sessionId를 유지한 채 재접속한다 (핸들/SFTP 교체).

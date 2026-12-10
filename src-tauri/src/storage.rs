@@ -2,7 +2,7 @@
 use std::path::PathBuf;
 
 #[cfg(all(windows, feature = "portable"))]
-fn data_dir() -> std::io::Result<PathBuf> {
+pub fn data_dir() -> std::io::Result<PathBuf> {
     let exe = std::env::current_exe()?;
     Ok(exe
         .parent()

@@ -1,6 +1,6 @@
 # SSH Editor
 
-현재 버전: **0.2.0** · [버전 수정 내역](CHANGELOG.md) · [0.2.0 작업내역서](docs/work-log-0.2.0.md) · [0.2.0 회고록](docs/retrospective-0.2.0.md)
+현재 버전: **0.2.1** · [버전 수정 내역](CHANGELOG.md) · [0.2.0 작업내역서](docs/work-log-0.2.0.md) · [0.2.0 회고록](docs/retrospective-0.2.0.md)
 
 VSCode 스타일의 **SSH 원격 파일 에디터**. Tauri v2 + React + Monaco Editor + Rust(russh) 기반으로, 원격 서버의 파일을 로컬 에디터처럼 탐색·편집하고 통합 터미널을 사용할 수 있는 데스크탑 앱입니다.
 
@@ -169,6 +169,28 @@ build/debug/   (또는 release/)
 ./scripts/native.sh debug --run -- djb-vm:/home   # CLI 인자 전달
 ./scripts/native.sh --help
 ```
+
+## 사용 라이선스 (키 발급)
+
+릴리스 빌드는 PC마다 발급한 라이선스 키가 있어야 실행됩니다(디버그 빌드·`npm run native`는 검사하지 않음).
+라이선스가 없으면 에디터 대신 **라이선스 등록 화면**이 뜨고, 백엔드도 라이선스 관련 명령 외에는 모두 거부합니다.
+
+- **기기 코드**: 8자리(예: `7K3M-Q9TX`). 등록 화면과 **환경설정 → 기능 → 라이선스**에 표시됩니다.
+  - Windows: `MachineGuid` 레지스트리 값 / macOS: `IOPlatformUUID` / Linux: `/etc/machine-id`
+- **키**: UUID 형식(32자리 16진수) = 발급 번호 + 만료일 + HMAC-SHA256 서명(기기 코드 포함). 만료일 당일(UTC 기준)까지 유효합니다.
+- **키 파일 위치** (`ssh-editor.lic`, 앞쪽이 우선):
+  1. 실행 파일 옆 — macOS는 `.app`이 들어 있는 폴더 (관리자가 파일로 배포할 때)
+  2. 사용자 데이터 폴더 — 등록 화면에서 입력한 키를 저장 (Windows 포터블판은 실행 파일 옆 `data/`)
+
+```bash
+make license-secret                                   # 처음 한 번: .env에 LICENSE_SECRET 생성
+make license MACHINE=7K3M-Q9TX EXPIRES=2027-12-31     # 키 발급 (SERIAL=12 로 발급 번호 지정 가능)
+# make 없이: node scripts/license.mjs --machine 7K3M-Q9TX --expires 2027-12-31
+```
+
+서명용 비밀값 `LICENSE_SECRET`은 저장소에 커밋하지 않습니다(`.env`는 `.gitignore` 대상). 환경 변수 → `.env` → `.envrc`
+순서로 읽으며, **릴리스 빌드에 비밀값이 없으면 빌드가 실패**합니다. 비밀값을 바꾸면 기존 키가 모두 무효가 되므로
+처음 생성한 값을 안전한 곳에 백업하세요. 모든 OS의 빌드 머신이 같은 값을 써야 같은 키가 통합니다.
 
 ## CLI 사용
 

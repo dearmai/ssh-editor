@@ -254,3 +254,20 @@ export const fileAssocStatus = (exts: string[]) => invoke<FileAssocReport>('file
 export const fileAssocSet = (exts: string[], enabled: boolean) =>
   invoke<void>('file_assoc_set', { exts, enabled });
 export const fileAssocOpenDefaults = () => invoke<void>('file_assoc_open_defaults');
+
+// --- 라이선스 ---
+export interface LicenseStatus {
+  valid: boolean;
+  /** false면 개발 빌드 — 라이선스를 강제하지 않음 */
+  enforced: boolean;
+  /** 이 PC의 기기 코드 (읽지 못하면 null) */
+  machine: string | null;
+  /** 만료일 YYYY-MM-DD */
+  expires: string | null;
+  /** 무효 사유: missing | malformed | mismatch | expired | machine */
+  reason: string | null;
+  /** 사용 중인(또는 마지막으로 확인한) 라이선스 파일 경로 */
+  path: string | null;
+}
+export const licenseStatus = () => invoke<LicenseStatus>('license_status');
+export const licenseRegister = (key: string) => invoke<LicenseStatus>('license_register', { key });

@@ -64,6 +64,7 @@ export default function NewConnectionDialog({ open, onClose, editProfile }: Prop
     password: '',
     identityFile: '',
     saveProfile: true,
+    sftpOnly: false,
   });
   const [directories, setDirectories] = useState<string[]>([]);
   const [error, setError] = useState('');
@@ -94,6 +95,7 @@ export default function NewConnectionDialog({ open, onClose, editProfile }: Prop
         password: editProfile.password ?? '',
         identityFile: editProfile.identityFile ?? '',
         saveProfile: true,
+        sftpOnly: !!editProfile.sftpOnly,
       });
       setDirectories(editProfile.directories ?? []);
       setJumps(
@@ -123,7 +125,7 @@ export default function NewConnectionDialog({ open, onClose, editProfile }: Prop
     } else {
       setForm({
         name: '', hostname: '', port: '22', username: '',
-        authType: 'agent', password: '', identityFile: '', saveProfile: true,
+        authType: 'agent', password: '', identityFile: '', saveProfile: true, sftpOnly: false,
       });
       setDirectories([]);
       setJumps([]);
@@ -208,6 +210,7 @@ export default function NewConnectionDialog({ open, onClose, editProfile }: Prop
       directories: dirs,
       jumpHosts,
       proxy: proxyConfig,
+      sftpOnly: form.sftpOnly,
     };
 
     try {
@@ -587,6 +590,15 @@ export default function NewConnectionDialog({ open, onClose, editProfile }: Prop
                 디렉토리 추가
               </button>
             </div>
+
+            <label className={styles.checkLabel} title="셸 로그인이 막힌 서버(ForceCommand internal-sftp 등)">
+              <input
+                type="checkbox"
+                checked={form.sftpOnly}
+                onChange={(e) => set('sftpOnly', e.target.checked)}
+              />
+              SFTP 전용 서버 (터미널 사용 안 함)
+            </label>
 
             {!isEdit && (
               <label className={styles.checkLabel}>

@@ -1,6 +1,6 @@
 {
   "name": "ssh-editor",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -18,7 +18,8 @@
     "native:release": "bash scripts/native.sh release",
     "native:run": "bash scripts/native.sh release --run",
     "native:bundle": "bash scripts/native.sh release --bundle",
-    "icons": "tauri icon src-tauri/icons/icon.svg"
+    "icons": "tauri icon src-tauri/icons/icon.svg",
+    "license": "node scripts/license.mjs"
   },
   "dependencies": {
     "@monaco-editor/react": "^4.7.0",

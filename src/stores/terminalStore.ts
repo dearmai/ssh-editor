@@ -1,13 +1,36 @@
 import { create } from 'zustand';
 import { terminalClose, terminalCreate, terminalWrite } from '../ipc/commands';
-import type { TerminalSessionInfo } from '../types';
+import type { TerminalExitEvent, TerminalSessionInfo } from '../types';
 import { log } from './logStore';
 import { useFileTreeStore } from './fileTreeStore';
 import { confirm } from './confirmStore';
 import { toastError } from './toastStore';
 
 const pendingClose = new Set<string>();
-const earlyExits = new Set<string>();
+/** 생성 응답보다 먼저 종료된 셸: id → 종료 사유 설명 */
+const earlyExits = new Map<string, string>();
+/** 터미널 생성 시각 — 직후 종료(로그인 스크립트 오류 등) 판별용 */
+const createdAt = new Map<string, number>();
+/** 이 시간 안에 종료되면 "시작 직후 종료"로 보고 원인을 알린다 */
+const EARLY_EXIT_MS = 5000;
+
+/** 종료 통지를 사람이 읽을 사유 문자열로 (종료 코드/시그널 + 마지막 출력 몇 줄) */
+export function describeExit(ev: TerminalExitEvent): string {
+  const parts: string[] = [];
+  if (ev.exitSignal) parts.push(`시그널 ${ev.exitSignal}`);
+  else if (ev.exitStatus != null) parts.push(`종료 코드 ${ev.exitStatus}`);
+  const text = (ev.outputTail ?? '')
+    // ANSI 이스케이프(CSI/OSC)와 제어문자 제거
+    .replace(/\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, '')
+    .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '')
+    .replace(/\x1b[@-_]/g, '')
+    .replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '');
+  const lines = text.split('\n').map((l) => l.trim()).filter(Boolean).slice(-4);
+  let out = lines.join(' / ');
+  if (out.length > 300) out = `…${out.slice(-300)}`;
+  if (out) parts.push(`출력: ${out}`);
+  return parts.join(', ');
+}
 
 /** 셸 인용 (작은따옴표로 감싸고 내부 ' 는 '\'' 로 이스케이프) */
 function shellQuote(s: string): string {
@@ -26,7 +49,12 @@ async function spawnTerminal(
   cwd?: string
 ): Promise<TerminalSessionInfo> {
   const sessionId = await terminalCreate(connectionId, 80, 24);
-  if (earlyExits.delete(sessionId)) throw new Error('원격 셸이 시작 직후 종료되었습니다.');
+  const reason = earlyExits.get(sessionId);
+  if (reason !== undefined) {
+    earlyExits.delete(sessionId);
+    throw new Error(`원격 셸이 시작 직후 종료되었습니다${reason ? ` (${reason})` : ''}`);
+  }
+  createdAt.set(sessionId, Date.now());
   // 시작 디렉토리로 이동 (지정 cwd → 현재 세션 베이스 경로 → 실패 시 홈)
   const dir = cwd ?? useFileTreeStore.getState().rootPaths.get(connectionId);
   if (dir && dir !== '~') {
@@ -211,7 +239,7 @@ interface TerminalStore {
   createSession: (connectionId: string, title?: string, cwd?: string) => Promise<string>;
   closeSession: (sessionId: string) => Promise<void>;
   requestCloseSession: (sessionId: string) => Promise<void>;
-  handleSessionExit: (sessionId: string) => void;
+  handleSessionExit: (ev: TerminalExitEvent) => void;
   removeSession: (sessionId: string) => void;
   /** 해당 연결의 모든 터미널을 닫는다 (세션 종료 시) */
   closeConnectionSessions: (connectionId: string) => Promise<void>;
@@ -291,17 +319,31 @@ export const useTerminalStore = create<TerminalStore>((set, get) => ({
     } finally { pendingClose.delete(sessionId); }
   },
 
-  handleSessionExit: (sessionId) => {
-    if (!get().sessions.some((item) => item.id === sessionId)) {
+  handleSessionExit: (ev) => {
+    const sessionId = ev.terminalId;
+    const reason = describeExit(ev);
+    const session = get().sessions.find((item) => item.id === sessionId);
+    if (!session) {
       // terminalCreate 응답보다 종료 이벤트가 먼저 온 경우도 처리한다.
-      earlyExits.add(sessionId);
-      if (earlyExits.size > 256) earlyExits.delete(earlyExits.values().next().value!);
+      earlyExits.set(sessionId, reason);
+      if (earlyExits.size > 256) earlyExits.delete(earlyExits.keys().next().value!);
       return;
+    }
+    const started = createdAt.get(sessionId);
+    createdAt.delete(sessionId);
+    if (started !== undefined && Date.now() - started < EARLY_EXIT_MS) {
+      // 로그인 스크립트 오류·셸 설정 문제 등 — 탭이 그냥 사라지지 않게 원인을 알린다.
+      const msg = `원격 셸이 시작 직후 종료되었습니다: ${session.title}${reason ? ` (${reason})` : ''}`;
+      log.error(msg);
+      toastError(msg);
+    } else {
+      log.info(`터미널 종료: ${session.title}${reason ? ` (${reason})` : ''}`);
     }
     get().removeSession(sessionId);
   },
 
   removeSession: (sessionId) => {
+    createdAt.delete(sessionId);
     set((state) => {
       const sessions = state.sessions.filter((s) => s.id !== sessionId);
       const groups = state.groups
@@ -351,14 +393,21 @@ export const useTerminalStore = create<TerminalStore>((set, get) => ({
         }
         try {
           const newId = await terminalCreate(connectionId, 80, 24);
-          if (earlyExits.delete(newId)) return null;
+          const early = earlyExits.get(newId);
+          if (early !== undefined) {
+            earlyExits.delete(newId);
+            log.error(`재접속 후 원격 셸이 시작 직후 종료되었습니다${early ? ` (${early})` : ''}`);
+            return null;
+          }
+          createdAt.set(newId, Date.now());
           const dir = useFileTreeStore.getState().rootPaths.get(connectionId);
           if (dir && dir !== '~') {
             const cmd = `cd ${shellQuote(dir)} 2>/dev/null || cd ~\n`;
             terminalWrite(newId, toBase64(cmd)).catch(() => {});
           }
           return { oldId: t.id, info: { ...t, id: newId } };
-        } catch {
+        } catch (e) {
+          log.error(`재접속 후 터미널 재생성 실패: ${String(e)}`);
           return null;
         }
       })

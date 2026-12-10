@@ -37,6 +37,8 @@ export interface ConnectionProfile {
   jumpHosts?: JumpHost[];
   /** 첫 번째 홉 접속에 사용할 프록시 */
   proxy?: ProxyConfig | null;
+  /** SFTP 전용 서버 — 터미널(셸) 기능을 사용하지 않는다 */
+  sftpOnly?: boolean;
 }
 
 export interface PingInfo {
@@ -143,4 +145,13 @@ export interface StartupArgs {
 export interface TerminalDataEvent {
   terminalId: string;
   data: string; // Base64
+}
+
+/** 원격 셸 종료 통지 (진단 정보 포함) */
+export interface TerminalExitEvent {
+  terminalId: string;
+  exitStatus: number | null;
+  exitSignal: string | null;
+  /** 종료 직전 출력 끝부분 (최대 2KB) */
+  outputTail: string;
 }

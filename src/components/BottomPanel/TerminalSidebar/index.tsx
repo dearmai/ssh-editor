@@ -43,6 +43,10 @@ export default function TerminalSidebar({
   const setTerminalTheme = useTerminalStore((s) => s.setTerminalTheme);
   const setDraggingTerminal = useTerminalStore((s) => s.setDraggingTerminal);
   const selectedSessionId = useConnectionStore((s) => s.selectedSessionId);
+  // SFTP 전용 서버는 셸이 없어 터미널을 만들 수 없다
+  const selectedSftpOnly = useConnectionStore(
+    (s) => !!s.activeConnections.find((c) => c.sessionId === s.selectedSessionId)?.profile.sftpOnly
+  );
   const resolvedTheme = useSettingsStore((s) => s.resolvedTheme);
 
   // 사이드바 내 드래그 재배치 시 삽입 위치 (before=위/앞, after=아래/뒤)
@@ -129,9 +133,11 @@ export default function TerminalSidebar({
           </button>
           <button
             className={styles.iconBtn}
-            onClick={() => selectedSessionId && createSession(selectedSessionId)}
-            disabled={!selectedSessionId}
-            title="새 터미널"
+            onClick={() =>
+              selectedSessionId && !selectedSftpOnly && createSession(selectedSessionId).catch(() => {})
+            }
+            disabled={!selectedSessionId || selectedSftpOnly}
+            title={selectedSftpOnly ? 'SFTP 전용 서버 — 터미널을 사용할 수 없습니다' : '새 터미널'}
           >
             <Plus size={14} />
           </button>
@@ -139,7 +145,11 @@ export default function TerminalSidebar({
       </div>
 
       <div className={styles.list}>
-        {sessions.length === 0 && <div className={styles.empty}>터미널 없음</div>}
+        {sessions.length === 0 && (
+          <div className={styles.empty}>
+            {selectedSftpOnly && !iconOnly ? 'SFTP 전용 서버 — 터미널 사용 불가' : '터미널 없음'}
+          </div>
+        )}
         {groups.map((group) => {
           const ids = collectTermIds(group.root);
           const isActiveGroup = group.id === activeGroupId;

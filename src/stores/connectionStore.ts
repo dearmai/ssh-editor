@@ -125,12 +125,16 @@ export const useConnectionStore = create<ConnectionStore>((set, get) => ({
           }
         })
         .catch(() => {});
-      // 최초 접속 시 기본 터미널 1개 생성 (세션 시작 경로에서 시작)
-      const base = startPath ?? profile.directories?.[0] ?? profile.lastPath;
-      useTerminalStore
-        .getState()
-        .createSession(sessionId, '터미널', base)
-        .catch((e) => log.warn(`기본 터미널 생성 실패: ${e}`));
+      // 최초 접속 시 기본 터미널 1개 생성 (세션 시작 경로에서 시작). SFTP 전용 서버는 셸이 없으므로 생략
+      if (profile.sftpOnly) {
+        log.info(`SFTP 전용 서버 — 터미널을 사용하지 않습니다: ${profile.name}`);
+      } else {
+        const base = startPath ?? profile.directories?.[0] ?? profile.lastPath;
+        useTerminalStore
+          .getState()
+          .createSession(sessionId, '터미널', base)
+          .catch((e) => log.warn(`기본 터미널 생성 실패: ${e}`));
+      }
       return sessionId;
     } catch (e) {
       set({ error: String(e) });

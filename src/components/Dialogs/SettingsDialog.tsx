@@ -15,7 +15,12 @@ import { DEFAULT_INDENT, TAB_SIZES, type IndentRule } from '../../utils/indent';
 import { DARK_THEMES, LIGHT_THEMES, type ColorTheme } from '../../themes';
 import { isFileAssocPlatform } from '../../utils/fileAssociations';
 import FileAssocPanel from './FileAssocPanel';
-import { explorerMenuSet, explorerMenuStatus } from '../../ipc/commands';
+import {
+  explorerMenuSet,
+  explorerMenuStatus,
+  licenseStatus,
+  type LicenseStatus,
+} from '../../ipc/commands';
 import styles from './Dialog.module.css';
 
 const THEME_OPTS: { mode: ThemeMode; label: string; Icon: typeof Moon }[] = [
@@ -248,6 +253,29 @@ function ExplorerMenuToggle() {
         Windows 11에서는 "더 많은 옵션 표시"(Shift+F10) 메뉴에 나타납니다.
       </div>
       {error && <div className={styles.error}>{error}</div>}
+    </>
+  );
+}
+
+/** 라이선스 정보 (기기 코드·만료일) — 재발급 요청 시 기기 코드를 확인하는 용도 */
+function LicenseInfo() {
+  const [status, setStatus] = useState<LicenseStatus | null>(null);
+  useEffect(() => {
+    licenseStatus().then(setStatus).catch(() => setStatus(null));
+  }, []);
+  if (!status) return null;
+  return (
+    <>
+      <div className={styles.sectionTitle}>라이선스</div>
+      <div className={styles.hint} style={{ userSelect: 'text' }}>
+        기기 코드 <strong>{status.machine ?? '읽을 수 없음'}</strong>
+        {' · '}
+        {!status.enforced
+          ? '개발 빌드 (라이선스 미적용)'
+          : status.expires
+            ? `만료일 ${status.expires}`
+            : '만료일 없음'}
+      </div>
     </>
   );
 }
@@ -510,6 +538,7 @@ export default function SettingsDialog({ open, onClose }: Props) {
 
             {tab === 'features' && (
               <>
+                <LicenseInfo />
                 <div className={styles.sectionTitle}>로컬 파일 암복호화</div>
                 <label className={styles.assocGroupHead}>
                   <input

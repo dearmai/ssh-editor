@@ -57,6 +57,13 @@ npm run icons            # icons/icon.svg → icns/ico/png 재생성 (tauri icon
 - macOS는 `.app`이 아닌 단일 바이너리를 더블클릭하면 Terminal.app을 띄움. `native.sh`가 바이너리를 최소 `.app`(Info.plist + ad-hoc 서명)으로 감싸 터미널 없이 실행되게 함.
 - `main.rs`의 `windows_subsystem = "windows"`는 **Windows 전용**, macOS 무관.
 
+## 라이선스 (`src-tauri/src/license.rs`)
+
+- 릴리스 빌드만 강제(`!debug_assertions`). 미등록이면 `main.tsx`가 `LicenseScreen`만 그리고, `lib.rs`의 `invoke_handler` 래퍼가 `license_*` 외 명령을 거부. 새 명령은 자동으로 게이트 대상.
+- 비밀값은 `build.rs`가 `LICENSE_SECRET`(env → `.env` → `.envrc`)을 마스킹해 삽입. **릴리스 빌드에 없으면 빌드 실패.** 키 발급기 `scripts/license.mjs`와 알고리즘·벡터 테스트(`tests/license.test.mjs` ↔ `keys_match_the_node_generator`)를 함께 유지.
+- 기기 ID: Windows `MachineGuid`(winreg) / macOS `ioreg IOPlatformUUID` / Linux `/etc/machine-id`. macOS는 `.app` 내부에 파일을 쓰지 말 것(서명 깨짐) — 등록 키는 `app_local_data_dir`.
+- 미등록 상태의 종료는 `start_exit_flow`가 즉시 `app.exit(0)` (exit_vote가 막혀 있으므로).
+
 ## 설정·테마 모델 (`settingsStore.ts`)
 
 - zustand `persist`(localStorage, key `ssh-editor-settings`). `resolvedTheme`는 런타임 전용이라 `partialize`로 영속 제외.

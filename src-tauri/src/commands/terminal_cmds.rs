@@ -9,6 +9,7 @@ pub async fn terminal_prepare_upload(
     pool: State<'_, SshConnectionPool>,
 ) -> AppResult<String> {
     let session = pool.get(&connection_id)?;
+    session.ensure_shell_allowed("터미널 이미지 업로드")?;
     let path = format!("/tmp/ssh-editor-{}", uuid::Uuid::new_v4());
     let (_, status) = crate::ssh::run_command(
         &session,

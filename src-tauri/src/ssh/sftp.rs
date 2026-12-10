@@ -225,6 +225,10 @@ pub async fn exists(session: &SshSession, path: &str) -> AppResult<bool> {
 
 /// 실효 쓰기 권한 확인. 디렉토리는 항목 접근을 위한 실행 권한도 필요하다.
 pub async fn check_write_access(session: &SshSession, dir: &str) -> AppResult<bool> {
+    // SFTP 전용 서버는 셸 점검이 불가 — 사전 점검을 건너뛰고 실제 작업의 오류로 판단한다.
+    if session.profile.sftp_only {
+        return Ok(true);
+    }
     let q = shell_quote(dir);
     let (_, code) = run_command(session, &format!("test -w {q} && {{ ! test -d {q} || test -x {q}; }}")).await?;
     Ok(code == 0)

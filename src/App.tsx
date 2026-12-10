@@ -196,7 +196,7 @@ export default function App() {
     const unlistenTransfer = onTransferProgress((p) =>
       useTransferStore.getState().applyProgress(p)
     );
-    const unlistenTerminalExit = onTerminalExit((id) => useTerminalStore.getState().handleSessionExit(id));
+    const unlistenTerminalExit = onTerminalExit((ev) => useTerminalStore.getState().handleSessionExit(ev));
     return () => {
       unlistenPrefs.then((fn) => fn());
       unlistenReleaseNotes.then((fn) => fn());
@@ -605,8 +605,17 @@ function ServerStatus({ sessionId }: { sessionId: string }) {
   const [, setTick] = useState(0);
   const fetchedAtRef = useRef(0);
 
+  // SFTP 전용 서버는 명령 실행(date)이 불가하므로 서버 시각/ping을 조회하지 않는다
+  const sftpOnly = useConnectionStore(
+    (s) => !!s.activeConnections.find((c) => c.sessionId === sessionId)?.profile.sftpOnly
+  );
+
   // 서버 시간/ping 폴링
   useEffect(() => {
+    if (sftpOnly) {
+      setInfo(null);
+      return;
+    }
     let alive = true;
     const poll = async () => {
       try {
@@ -624,7 +633,7 @@ function ServerStatus({ sessionId }: { sessionId: string }) {
       alive = false;
       clearInterval(id);
     };
-  }, [sessionId]);
+  }, [sessionId, sftpOnly]);
 
   // 1초마다 시계 갱신
   useEffect(() => {

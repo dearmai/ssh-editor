@@ -34,6 +34,18 @@ pub struct SshSession {
     pub jumps: Mutex<Vec<client::Handle<SshClientHandler>>>,
 }
 
+impl SshSession {
+    /// SFTP 전용 서버에서 셸/명령 실행이 필요한 기능을 막는다.
+    pub fn ensure_shell_allowed(&self, feature: &str) -> AppResult<()> {
+        if self.profile.sftp_only {
+            return Err(AppError::Other(format!(
+                "SFTP 전용 서버에서는 {feature} 기능을 사용할 수 없습니다"
+            )));
+        }
+        Ok(())
+    }
+}
+
 pub struct SshConnectionPool {
     pub sessions: DashMap<String, Arc<SshSession>>,
 }
@@ -81,6 +93,8 @@ pub struct PingInfo {
 /// SSH exec로 `date`를 실행해 서버 시각과 왕복 지연(ping)을 측정한다.
 /// 끊긴 연결에서 핸들 락이 영원히 잡히는 것을 막기 위해 내부 타임아웃을 둔다.
 pub async fn ping_server(session: &SshSession) -> AppResult<PingInfo> {
+    // SFTP 전용 서버는 exec가 막혀 있어(또는 sftp-server가 떠서) 응답 없이 대기만 한다.
+    session.ensure_shell_allowed("서버 시각 조회")?;
     tokio::time::timeout(
         std::time::Duration::from_secs(8),
         ping_server_inner(session),
@@ -89,33 +103,34 @@ pub async fn ping_server(session: &SshSession) -> AppResult<PingInfo> {
     .map_err(|_| AppError::Other("ping 시간 초과 (8초)".to_string()))?
 }
 
+/// `%s`(epoch)·`%z`는 GNU/BSD 확장이라 AIX 등 POSIX `date`에서 동작하지 않는다.
+/// POSIX 필드만 사용해 UTC 시각과 로컬 시각을 함께 받고, 차이로 타임존 오프셋을 계산한다.
+const PING_DATE_CMD: &str = "date -u '+%Y %m %d %H %M %S'; date '+%Y %m %d %H %M %S'";
+
 async fn ping_server_inner(session: &SshSession) -> AppResult<PingInfo> {
     use russh::ChannelMsg;
 
     let start = std::time::Instant::now();
-    let handle = session.handle.lock().await;
-    let mut channel = handle.channel_open_session().await?;
-    channel.exec(true, "date '+%s|%z'").await?;
+    let mut channel = {
+        let handle = session.handle.lock().await;
+        handle.channel_open_session().await?
+    };
+    channel.exec(true, PING_DATE_CMD).await?;
 
     let mut out: Vec<u8> = Vec::new();
     loop {
         match channel.wait().await {
             Some(ChannelMsg::Data { data }) => out.extend_from_slice(&data),
-            Some(ChannelMsg::Eof) | Some(ChannelMsg::Close) | None => break,
+            Some(ChannelMsg::Eof) | Some(ChannelMsg::Close) => break,
+            None => return Err(AppError::Other("ping 채널이 끊어짐".to_string())),
             _ => {}
         }
     }
     let ping_ms = start.elapsed().as_millis() as u64;
 
     let text = String::from_utf8_lossy(&out);
-    let line = text.trim();
-    let mut parts = line.split('|');
-    let epoch = parts
-        .next()
-        .and_then(|s| s.trim().parse::<i64>().ok())
-        .ok_or_else(|| AppError::Other(format!("date 출력 파싱 실패: {:?}", line)))?;
-    let tz = parts.next().unwrap_or("+0000").trim();
-    let tz_offset_minutes = parse_tz_offset(tz);
+    let (epoch, tz_offset_minutes) = parse_date_output(&text)
+        .ok_or_else(|| AppError::Other(format!("date 출력 파싱 실패: {:?}", text.trim())))?;
 
     Ok(PingInfo {
         epoch,
@@ -124,9 +139,87 @@ async fn ping_server_inner(session: &SshSession) -> AppResult<PingInfo> {
     })
 }
 
+/// 세션 생존 여부만 확인한다. 명령 출력 형식과 무관하게 exec 채널이 왕복하면 살아 있는 것으로 본다.
+/// (서버 시각 파싱 실패 같은 호환성 문제를 연결 끊김으로 오판하지 않기 위함)
+pub async fn check_alive(session: &SshSession) -> bool {
+    use russh::ChannelMsg;
+
+    if session.profile.sftp_only {
+        // SFTP 전용: exec 대신 SFTP 요청 왕복으로 확인
+        let probe = async {
+            let guard = session.sftp.lock().await;
+            guard.as_ref()?.canonicalize(".").await.ok()
+        };
+        return matches!(
+            tokio::time::timeout(std::time::Duration::from_secs(5), probe).await,
+            Ok(Some(_))
+        );
+    }
+
+    let probe = async {
+        let mut channel = {
+            let handle = session.handle.lock().await;
+            handle.channel_open_session().await.ok()?
+        };
+        channel.exec(true, "exit 0").await.ok()?;
+        loop {
+            match channel.wait().await {
+                Some(
+                    ChannelMsg::Success
+                    | ChannelMsg::Failure
+                    | ChannelMsg::ExitStatus { .. }
+                    | ChannelMsg::Eof
+                    | ChannelMsg::Close,
+                ) => return Some(()),
+                None => return None,
+                _ => {}
+            }
+        }
+    };
+    matches!(
+        tokio::time::timeout(std::time::Duration::from_secs(5), probe).await,
+        Ok(Some(()))
+    )
+}
+
+/// "YYYY MM DD HH MM SS" 두 줄(UTC, 로컬) → (UTC epoch, 타임존 오프셋 분)
+fn parse_date_output(text: &str) -> Option<(i64, i32)> {
+    let mut lines = text.lines().map(str::trim).filter(|l| !l.is_empty());
+    let utc = parse_civil_seconds(lines.next()?)?;
+    let local = lines.next().and_then(parse_civil_seconds).unwrap_or(utc);
+    // 두 date 호출 사이 초 경계를 넘을 수 있으므로 15분 단위로 반올림
+    let diff_min = (local - utc) as f64 / 60.0;
+    let offset = ((diff_min / 15.0).round() * 15.0) as i32;
+    Some((utc, offset))
+}
+
+/// "YYYY MM DD HH MM SS" → 1970-01-01 기준 초 (타임존 해석 없이 달력 그대로)
+fn parse_civil_seconds(line: &str) -> Option<i64> {
+    let f: Vec<i64> = line
+        .split_whitespace()
+        .map(|s| s.parse::<i64>().ok())
+        .collect::<Option<_>>()?;
+    let [y, mo, d, h, mi, s] = f[..] else { return None };
+    if !(1..=12).contains(&mo) || !(1..=31).contains(&d) {
+        return None;
+    }
+    // Howard Hinnant의 days_from_civil
+    let y = if mo <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let mp = (mo + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146097 + doe - 719468;
+    Some(days * 86400 + h * 3600 + mi * 60 + s)
+}
+
 /// 원격에서 명령을 실행하고 stdout(문자열)과 종료 코드를 반환
 pub async fn run_command(session: &SshSession, cmd: &str) -> AppResult<(Vec<u8>, i32)> {
     use russh::ChannelMsg;
+
+    // SFTP 전용 서버에서는 exec가 응답 없이 핸들 락을 붙잡을 수 있어 즉시 실패시킨다.
+    session.ensure_shell_allowed("원격 명령 실행이 필요한")?;
 
     let handle = session.handle.lock().await;
     let mut channel = handle.channel_open_session().await?;
@@ -158,19 +251,6 @@ pub fn shell_quote(s: &str) -> String {
     }
     q.push('\'');
     q
-}
-
-/// "+0900" / "-0530" 형식의 타임존 오프셋을 분 단위로 변환
-fn parse_tz_offset(tz: &str) -> i32 {
-    let sign = if tz.starts_with('-') { -1 } else { 1 };
-    let digits: String = tz.chars().filter(|c| c.is_ascii_digit()).collect();
-    if digits.len() >= 4 {
-        let h: i32 = digits[0..2].parse().unwrap_or(0);
-        let m: i32 = digits[2..4].parse().unwrap_or(0);
-        sign * (h * 60 + m)
-    } else {
-        0
-    }
 }
 
 pub async fn ssh_connect_inner(profile: ConnectionProfile) -> AppResult<Arc<SshSession>> {
@@ -246,11 +326,21 @@ async fn open_sftp(handle: &client::Handle<SshClientHandler>) -> Result<SftpSess
 }
 
 /// SFTP → 셸 대체 경로 순으로 파일 접근 수단을 판정한다. 둘 다 안 되면 접속 실패.
-async fn detect_file_access(handle: &client::Handle<SshClientHandler>) -> AppResult<FileAccess> {
+/// SFTP 전용 서버는 셸 대체 경로를 시도하지 않는다 (명령 실행이 막혀 있어 대기만 길어짐).
+async fn detect_file_access(
+    handle: &client::Handle<SshClientHandler>,
+    sftp_only: bool,
+) -> AppResult<FileAccess> {
     let sftp_err = match open_sftp(handle).await {
         Ok(sftp) => return Ok(FileAccess { sftp: Some(sftp), stat_tool: StatTool::Gnu }),
         Err(e) => e,
     };
+    if sftp_only {
+        return Err(AppError::Other(format!(
+            "SFTP 전용 서버로 설정되어 있으나 SFTP를 사용할 수 없습니다: {}",
+            sftp_err
+        )));
+    }
     match shell_fs::probe(handle).await {
         Ok(stat_tool) => Ok(FileAccess { sftp: None, stat_tool }),
         Err(shell_err) => Err(AppError::Other(format!(
@@ -311,7 +401,7 @@ async fn establish(profile: &ConnectionProfile) -> AppResult<Established> {
         jumps.push(std::mem::replace(&mut handle, next));
     }
 
-    let files = detect_file_access(&handle).await?;
+    let files = detect_file_access(&handle, profile.sftp_only).await?;
     Ok((handle, files, jumps))
 }
 
@@ -384,4 +474,36 @@ pub async fn reconnect_session(session: &SshSession) -> AppResult<()> {
     *session.stat_tool.lock().await = files.stat_tool;
     *session.jumps.lock().await = jumps;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_posix_date_output_with_offset() {
+        // 2024-01-02 03:04:05 UTC, 로컬 +09:00
+        let (epoch, tz) = parse_date_output("2024 01 02 03 04 05\n2024 01 02 12 04 05\n").unwrap();
+        assert_eq!(epoch, 1_704_164_645);
+        assert_eq!(tz, 540);
+    }
+
+    #[test]
+    fn tolerates_second_boundary_and_negative_offset() {
+        // 두 호출 사이 1초가 지나도 -05:30 으로 반올림
+        let (_, tz) = parse_date_output("2024 03 01 00 00 59\n2024 02 29 18 31 00\n").unwrap();
+        assert_eq!(tz, -330);
+    }
+
+    #[test]
+    fn falls_back_to_utc_when_local_line_missing() {
+        let (epoch, tz) = parse_date_output("1970 01 01 00 00 10").unwrap();
+        assert_eq!((epoch, tz), (10, 0));
+    }
+
+    #[test]
+    fn rejects_unsupported_format_output() {
+        assert!(parse_date_output("%s|+0900").is_none());
+        assert!(parse_date_output("").is_none());
+    }
 }

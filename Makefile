@@ -17,6 +17,8 @@
 #    make setup        make install 별칭 (하위호환)
 #    make verify       타입 검증 (tsc + cargo check)
 #    make clean        빌드 산출물 정리
+#    make license-secret             라이선스 서명 비밀값(LICENSE_SECRET)을 .env에 생성 (처음 한 번)
+#    make license MACHINE=XXXX-XXXX EXPIRES=YYYY-MM-DD [SERIAL=N]  라이선스 키 발급
 #
 #  ⚠ Windows에는 make가 기본 탑재되지 않음:
 #       env-setup 스크립트가 D:/devtools/make 에 설치함 (아래 첫 명령)
@@ -39,7 +41,7 @@ else
 endif
 
 .DEFAULT_GOAL := help
-.PHONY: help env-check env-setup setup install deps dev build portable signed native verify frontend rust clean
+.PHONY: help env-check env-setup setup install deps dev build portable signed native verify frontend rust clean license license-secret
 
 # ============================================================================
 #  Windows
@@ -138,6 +140,15 @@ clean:
 endif
 
 # ============================================================================
+#  공통: 라이선스 (모든 OS 동일 — node 사용)
+# ============================================================================
+license:
+	@node scripts/license.mjs --machine "$(MACHINE)" --expires "$(EXPIRES)" $(if $(SERIAL),--serial "$(SERIAL)")
+
+license-secret:
+	@node scripts/license.mjs --init
+
+# ============================================================================
 #  공통: 도움말
 # ============================================================================
 help:
@@ -155,4 +166,6 @@ help:
 	@echo "  make setup       make install 별칭 (하위호환)"
 	@echo "  make verify      타입 검증 (tsc + cargo check)"
 	@echo "  make clean       빌드 산출물 정리"
+	@echo "  make license-secret   라이선스 서명 비밀값 생성 (.env, 처음 한 번)"
+	@echo "  make license MACHINE=XXXX-XXXX EXPIRES=YYYY-MM-DD   라이선스 키 발급"
 	@echo ""

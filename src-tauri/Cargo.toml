@@ -1,6 +1,6 @@
 [package]
 name = "ssh-editor"
-version = "0.2.0"
+version = "0.2.1"
 description = "SSH Remote File Editor"
 authors = ["rinjae"]
 edition = "2021"
@@ -50,6 +50,8 @@ argon2       = "0.5"
 tauri-plugin-clipboard-manager = "2"
 arboard = "3.6.1"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
+# 라이선스 키 서명 검증 (HMAC-SHA256)
+sha2 = "0.10"
 
 [features]
 default = ["custom-protocol"]
@@ -64,6 +66,3 @@ webkit2gtk = { version = "2", features = ["v2_20"] }
 winreg = "0.55"
 windows-sys = { version = "0.61", features = ["Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_Foundation"] }
 
-[dev-dependencies]
-# 보관 매직 바이트 검증 테스트용
-sha2 = "0.10"
