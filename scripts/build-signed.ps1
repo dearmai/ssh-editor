@@ -42,11 +42,23 @@ try {
   }
   if ($Portable) {
     & (Join-Path $PSScriptRoot 'build-portable.ps1')
-    # 설치판과 같은 이름 규칙: <제품명>_<버전>_x64-portable.exe (data\ 는 exe 옆에 생기므로 이름 무관)
-    Get-ChildItem $output -Filter '*-portable.exe' | Remove-Item -Force
-    $portableExe = Join-Path $output "$($conf.productName)_$($conf.version)_x64-portable.exe"
-    Copy-Item -LiteralPath (Join-Path $root 'build/windows-portable/ssh-editor.exe') -Destination $portableExe -Force
-    Invoke-CodeSign -Files $portableExe -Cert $cert
+    # 폴더째 ZIP 으로 묶는다: ssh-editor.exe + app\(화면 파일) + README.txt + SHA256SUMS.txt
+    # 다음 버전과 SHA256SUMS.txt 를 비교하면 패치로 보낼 파일을 알 수 있다. 실행 중 생긴 data\ 는 넣지 않는다.
+    $staging = Join-Path $root 'src-tauri/target/portable-zip'
+    if (Test-Path -LiteralPath $staging) { Remove-Item -LiteralPath $staging -Recurse -Force }
+    $bundle = Join-Path $staging "SSH-Editor-$($conf.version)-x64-portable"
+    New-Item -ItemType Directory -Force $bundle | Out-Null
+    $built = Join-Path $root 'build/windows-portable'
+    Copy-Item -LiteralPath (Join-Path $built 'ssh-editor.exe'), (Join-Path $PSScriptRoot 'portable/README.txt') -Destination $bundle
+    Copy-Item -LiteralPath (Join-Path $built 'app') -Destination $bundle -Recurse
+    Invoke-CodeSign -Files (Join-Path $bundle 'ssh-editor.exe') -Cert $cert
+    $sums = Get-ChildItem $bundle -Recurse -File | Sort-Object FullName | ForEach-Object {
+      $rel = $_.FullName.Substring($bundle.Length + 1).Replace('\', '/')
+      "$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLower()) *$rel"
+    }
+    [IO.File]::WriteAllText((Join-Path $bundle 'SHA256SUMS.txt'), ($sums -join "`n") + "`n")
+    Get-ChildItem $output -File | Where-Object Name -match '-portable\.(exe|zip)$' | Remove-Item -Force
+    Compress-Archive -LiteralPath $bundle -DestinationPath (Join-Path $output "SSH-Editor_$($conf.version)_x64-portable.zip")
   }
   # 대상 PC 인증서 등록 스크립트와 공개 인증서를 함께 둔다 (install-cert.cmd 는 자기 폴더의 .cer 를 찾음)
   $cer = Join-Path $root 'codesign/SSH-Editor-codesign.cer'

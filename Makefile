@@ -73,7 +73,7 @@ dev:
 build:
 	@$(PS) scripts/build-installer.ps1
 
-# 무설치판: build/windows-portable/ssh-editor.exe (설정·WebView2 데이터는 옆 data/ 폴더)
+# 무설치판: build/windows-portable/ssh-editor.exe + app/ (설정·WebView2 데이터는 옆 data/ 폴더)
 portable:
 	npm run tauri:portable
 

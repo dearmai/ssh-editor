@@ -3,6 +3,15 @@ import react from "@vitejs/plugin-react";
 
 const host = process.env.TAURI_DEV_HOST;
 
+// 포터블은 화면 파일을 폴더째 배포하고 바뀐 파일만 덮어써 패치하므로 파일 이름에 해시를 넣지 않는다.
+const output = process.env.SSHE_STABLE_NAMES
+  ? {
+      entryFileNames: 'assets/[name].js',
+      chunkFileNames: 'assets/[name].js',
+      assetFileNames: 'assets/[name][extname]',
+    }
+  : {};
+
 export default defineConfig(async () => ({
   plugins: [react(), {
     name: 'verify-monaco-sanitizer',
@@ -24,6 +33,8 @@ export default defineConfig(async () => ({
       replacement: 'dompurify',
     }],
   },
+  build: { rollupOptions: { output } },
+  worker: { rollupOptions: { output } },
   clearScreen: false,
   server: {
     port: 1420,

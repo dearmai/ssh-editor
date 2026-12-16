@@ -56,7 +56,7 @@ VSCode 스타일의 **SSH 원격 파일 에디터**. Tauri v2 + React + Monaco E
 ## 사전 준비
 
 Windows 무설치판: `npm run tauri:portable`. 결과는
-`build/windows-portable/ssh-editor.exe`입니다. 실행파일 옆 `data/`에 서버 목록과
+`build/windows-portable/`의 `ssh-editor.exe`와 `app/`(화면 파일)입니다. 실행파일 옆 `data/`에 서버 목록과
 UI 설정·웹뷰 데이터를 저장합니다. [사용 안내](docs/windows-build.md#포터블-무설치-빌드).
 
 폐쇄망용 NSIS: `npm run tauri:build -- --config src-tauri/tauri.offline.conf.json --bundles nsis`.

@@ -1,5 +1,6 @@
 ﻿# SSH Editor - Windows 무설치(포터블) 실행파일 빌드
-# `make portable` / `npm run tauri:portable` 이 호출함. 결과: build/windows-portable/ssh-editor.exe
+# `make portable` / `npm run tauri:portable` 이 호출함. 결과: build/windows-portable/ (ssh-editor.exe + app/)
+# 화면 파일은 exe 에 넣지 않고 app/ 폴더로 분리한다 — 바뀐 파일만 덮어써 패치할 수 있게 (portable_ui.rs)
 $ErrorActionPreference = 'Stop'
 if ($env:OS -ne 'Windows_NT') { throw '포터블 빌드는 Windows 전용입니다.' }
 $root = Split-Path -Parent $PSScriptRoot
@@ -52,20 +53,26 @@ function Close-RunningTarget {
 
 Push-Location $root
 $previousTargetDir = $env:CARGO_TARGET_DIR
+$previousStableNames = $env:SSHE_STABLE_NAMES
 try {
     Close-RunningTarget
     # 설치판 빌드가 포터블 바이너리를 재사용하지 않도록 Cargo 출력 폴더를 분리
     $env:CARGO_TARGET_DIR = Join-Path $root 'src-tauri/target/portable'
-    & npm run tauri:build -- --no-bundle --features portable
+    $env:SSHE_STABLE_NAMES = '1'
+    & npm run tauri:build -- --no-bundle --features portable --config src-tauri/tauri.portable.conf.json
     if ($LASTEXITCODE -ne 0) { throw "포터블 빌드 실패 (exit $LASTEXITCODE)" }
     if (-not (Test-Path -LiteralPath $source)) { throw "실행파일을 찾지 못했습니다: $source" }
     New-Item -ItemType Directory -Path $output -Force | Out-Null
     # 빌드하는 동안 다시 실행했을 수도 있으므로 복사 직전에 한 번 더 확인
     Close-RunningTarget
     Copy-Item -LiteralPath $source -Destination $target -Force
-    Write-Host "포터블 실행파일: $target"
+    $ui = Join-Path $output 'app'
+    if (Test-Path -LiteralPath $ui) { Remove-Item -LiteralPath $ui -Recurse -Force }
+    Copy-Item -LiteralPath (Join-Path $root 'dist') -Destination $ui -Recurse
+    Write-Host "포터블 실행파일: $target (화면 파일: $ui)"
     Write-Host '설정과 WebView2 데이터는 실행파일 옆 data 폴더에 생성됩니다.'
 } finally {
     $env:CARGO_TARGET_DIR = $previousTargetDir
+    $env:SSHE_STABLE_NAMES = $previousStableNames
     Pop-Location
 }

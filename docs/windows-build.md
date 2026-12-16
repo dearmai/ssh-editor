@@ -109,7 +109,7 @@ make build
 |--------|------|
 | NSIS 설치 마법사 | `build\windows\*-setup.exe` |
 | MSI 패키지 | `build\windows\*.msi` |
-| 포터블 (`make portable`) | `build\windows-portable\ssh-editor.exe` |
+| 포터블 (`make portable`) | `build\windows-portable\` (`ssh-editor.exe` + `app\`) |
 
 중간 산출물(`src-tauri\target\...`)은 cargo/tauri 캐시이므로 그대로 둡니다.
 
@@ -118,7 +118,17 @@ make build
 ### 포터블 무설치 빌드
 
 `npm run tauri:portable`로 Windows 전용 포터블 실행파일을 빌드합니다.
-결과는 `build/windows-portable/ssh-editor.exe`입니다.
+결과는 `build/windows-portable/`의 `ssh-editor.exe`와 `app/`(화면 파일)이며, 둘을 함께 배포해야 합니다.
+화면 파일은 이름에 해시가 없어 바뀐 파일만 덮어써 패치할 수 있습니다.
+
+| 바뀐 코드 | 패치로 보낼 파일 |
+|-----------|------------------|
+| `src/`, `CHANGELOG.md` (화면) | `app/`에서 바뀐 파일 |
+| `src-tauri/` (백엔드), 버전 번호 | `ssh-editor.exe` |
+| IPC 명령·응답 형식 | 둘 다 |
+
+서명 배포본 ZIP에는 `SHA256SUMS.txt`가 들어 있으므로 이전 버전과 비교하면 바뀐 파일을 알 수 있습니다.
+코드 서명은 exe에만 적용되며 `app/` 파일의 변경은 서명으로 감지되지 않습니다.
 일반 NSIS/MSI 빌드는 기존 AppData 저장 방식을 유지하며 빌드 캐시도 분리됩니다.
 
 첫 실행 시 실행파일 옆에 `data/`가 생성됩니다.
@@ -127,11 +137,13 @@ make build
 - `data/webview/`: 테마·폰트·들여쓰기 등 localStorage와 웹뷰 캐시
 
 앱을 완전히 종료한 뒤 폴더 전체를 복사하면 설정도 함께 이동합니다.
-실행파일만 교체하면 기존 데이터가 유지됩니다. 작업 디렉터리와 무관하게
+`data/`를 그대로 두고 실행파일과 `app/`을 교체하면 기존 데이터가 유지됩니다. 작업 디렉터리와 무관하게
 실행파일 위치를 기준으로 저장하며 쓰기 권한이 없으면 시작 시 실패합니다.
 AppData로 우회 저장하지 않습니다.
 
-WebView2 런타임은 대상 PC에 필요하며 이 빌드에는 포함되지 않습니다.
+WebView2 런타임은 대상 PC에 필요하며 이 빌드에는 포함되지 않습니다(Windows 11 기본 포함).
+포터블은 시작할 때 레지스트리를 변경하지 않습니다. 환경설정에서 파일 연결이나 탐색기 메뉴를 직접 켠 경우에만
+HKCU에 등록되며, 폴더를 옮겼다면 다시 등록해야 합니다. 라이선스 확인에는 Windows `MachineGuid`를 읽기만 합니다.
 기존 설치판 설정은 자동 복사하지 않습니다. 서버 목록은 앱 종료 후 기존
 `ssh-editor.json`을 `data/`에 복사해 옮길 수 있습니다.
 SSH 키와 사용자가 가져오는 `~/.ssh/config`는 자동 복사하지 않습니다.

@@ -2,6 +2,8 @@ mod commands;
 mod config;
 mod error;
 mod file_assoc;
+#[cfg(all(windows, feature = "portable"))]
+mod portable_ui;
 mod file_view;
 mod license;
 use file_view::*;
@@ -118,6 +120,10 @@ pub fn run(startup_args: Option<StartupArgs>) {
         Startup::Normal => None,
     };
     storage::initialize().expect("설정 디렉터리를 준비할 수 없습니다. 실행파일 폴더의 쓰기 권한을 확인하세요.");
+    #[allow(unused_mut)]
+    let mut context = tauri::generate_context!();
+    #[cfg(all(windows, feature = "portable"))]
+    portable_ui::install(&mut context).expect("실행파일 위치를 확인할 수 없습니다.");
     let handler: Box<dyn Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync> =
         Box::new(tauri::generate_handler![
             // 라이선스
@@ -220,8 +226,12 @@ pub fn run(startup_args: Option<StartupArgs>) {
         .manage(license::LicenseState(std::sync::atomic::AtomicBool::new(false)))
         .setup(|app| {
             license::initialize(app.handle());
-            file_assoc::startup_maintenance();
-            explorer_menu_maintenance();
+            // 포터블은 시작할 때 레지스트리를 건드리지 않는다 (같은 PC 설치판의 연결을 가로채지 않도록).
+            // 파일 연결·탐색기 메뉴는 사용자가 환경설정에서 직접 켤 때만 등록된다.
+            if !cfg!(feature = "portable") {
+                file_assoc::startup_maintenance();
+                explorer_menu_maintenance();
+            }
             let prefs_item = MenuItemBuilder::with_id("preferences", "환경설정...")
                 .accelerator("CmdOrCtrl+,")
                 .build(app)?;
@@ -374,7 +384,7 @@ pub fn run(startup_args: Option<StartupArgs>) {
             }
             handler(invoke)
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("SSH Editor 실행 오류")
         .run(|app, event| {
             if let tauri::RunEvent::WindowEvent {
