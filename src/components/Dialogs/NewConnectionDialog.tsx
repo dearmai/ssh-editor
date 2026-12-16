@@ -65,6 +65,8 @@ export default function NewConnectionDialog({ open, onClose, editProfile }: Prop
     identityFile: '',
     saveProfile: true,
     sftpOnly: false,
+    separateSessions: false,
+    largeFileView: false,
   });
   const [directories, setDirectories] = useState<string[]>([]);
   const [error, setError] = useState('');
@@ -96,6 +98,8 @@ export default function NewConnectionDialog({ open, onClose, editProfile }: Prop
         identityFile: editProfile.identityFile ?? '',
         saveProfile: true,
         sftpOnly: !!editProfile.sftpOnly,
+        separateSessions: !!editProfile.separateSessions,
+        largeFileView: !!editProfile.largeFileView,
       });
       setDirectories(editProfile.directories ?? []);
       setJumps(
@@ -126,6 +130,7 @@ export default function NewConnectionDialog({ open, onClose, editProfile }: Prop
       setForm({
         name: '', hostname: '', port: '22', username: '',
         authType: 'agent', password: '', identityFile: '', saveProfile: true, sftpOnly: false,
+        separateSessions: false, largeFileView: false,
       });
       setDirectories([]);
       setJumps([]);
@@ -211,6 +216,8 @@ export default function NewConnectionDialog({ open, onClose, editProfile }: Prop
       jumpHosts,
       proxy: proxyConfig,
       sftpOnly: form.sftpOnly,
+      separateSessions: form.separateSessions,
+      largeFileView: form.largeFileView,
     };
 
     try {
@@ -598,6 +605,30 @@ export default function NewConnectionDialog({ open, onClose, editProfile }: Prop
                 onChange={(e) => set('sftpOnly', e.target.checked)}
               />
               SFTP 전용 서버 (터미널 사용 안 함)
+            </label>
+
+            <label
+              className={styles.checkLabel}
+              title="보안 프로그램 등으로 한 SSH 연결에서 여러 채널을 열 수 없는 서버용. 터미널과 명령 실행마다 SSH에 따로 로그인합니다."
+            >
+              <input
+                type="checkbox"
+                checked={form.separateSessions}
+                onChange={(e) => set('separateSessions', e.target.checked)}
+              />
+              SSH를 별도 세션으로 연결 (터미널과 SFTP 분리)
+            </label>
+
+            <label
+              className={styles.checkLabel}
+              title="끄면 환경설정의 원격 일반 파일 한도를 넘는 파일은 열지 않고 다운로드만 안내합니다."
+            >
+              <input
+                type="checkbox"
+                checked={form.largeFileView}
+                onChange={(e) => set('largeFileView', e.target.checked)}
+              />
+              대용량 파일 열기 사용 (보기 모드 · tail -f · 서버 검색)
             </label>
 
             {!isEdit && (

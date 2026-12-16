@@ -14,6 +14,7 @@ export default function OpenFileDialog() {
   const open = pending !== null;
   const isBinary = pending?.isBinary ?? false;
   const editable = pending?.editable ?? false;
+  const blocked = pending?.blocked ?? false;
   const remote = !!pending && pending.connectionId !== 'local';
   const size = formatBytes(pending?.size ?? 0);
 
@@ -32,7 +33,9 @@ export default function OpenFileDialog() {
           <div className={styles.form}>
             <div className={styles.conflictMsg}>
               <strong>{pending?.entry.name}</strong> ({size})
-              {isBinary
+              {blocked
+                ? ` 은(는) 원격 일반 파일 한도(${formatBytes(pending?.normalLimit ?? 0)})보다 큽니다. 이 서버는 대용량 파일 열기를 사용하지 않도록 설정되어 있습니다. 열려면 서버 편집에서 '대용량 파일 열기 사용'을 켜세요.`
+                : isBinary
                 ? ' 은(는) 텍스트 파일이 아닙니다. Hex 보기로 열까요?'
                 : editable
                   ? ' 은(는) 큰 파일입니다. 편집기로 전체를 읽을지, 보기 모드로 일부만 읽을지 선택하세요.'
@@ -40,14 +43,14 @@ export default function OpenFileDialog() {
             </div>
 
             <div className={styles.conflictActions}>
-              {isBinary && (
+              {isBinary && !blocked && (
                 <button className={styles.conflictBtn} onClick={() => resolveOpen('hex')} autoFocus>
                   <span className={styles.conflictBtnTitle}><Binary size={13} style={icon} />Hex 보기로 열기</span>
                   <span className={styles.conflictBtnDesc}>읽기 전용 · 16KB씩 읽어 메모리를 적게 씁니다</span>
                 </button>
               )}
 
-              {!isBinary && (
+              {!isBinary && !blocked && (
                 <button className={styles.conflictBtn} onClick={() => resolveOpen('view')} autoFocus>
                   <span className={styles.conflictBtnTitle}><Eye size={13} style={icon} />보기 모드로 열기</span>
                   <span className={styles.conflictBtnDesc}>

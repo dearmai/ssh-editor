@@ -4,7 +4,7 @@
 //! - Hex 보기(로컬/원격): `local_read_bytes` / `sftp_read_bytes` 로 바이트 구간
 
 use crate::error::{AppError, AppResult};
-use crate::ssh::{run_command, sftp, shell_quote, ProbeResult, SshConnectionPool};
+use crate::ssh::{sftp, ProbeResult, SshConnectionPool};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde::Serialize;
 use std::fs::File;
@@ -151,8 +151,7 @@ pub async fn sftp_read_bytes(
     let size = sftp::stat(&session, &path).await?.size;
     let offset = offset.min(size);
     let len = len.clamp(1, MAX_CHUNK);
-    let cmd = format!("tail -c +{} -- {} | head -c {}", offset + 1, shell_quote(&path), len);
-    let (bytes, _) = run_command(&session, &cmd).await?;
+    let bytes = sftp::read_range(&session, &path, offset, len).await?;
     Ok(BytesChunk { data: STANDARD.encode(bytes), offset, size })
 }
 

@@ -212,6 +212,25 @@ pub async fn copy_path(session: &SshSession, from: &str, to: &str) -> AppResult<
     Ok(())
 }
 
+/// 파일의 바이트 구간 읽기 (로그 보기·Hex 보기). 파일 끝을 넘는 부분은 잘린다.
+/// 기본은 셸 명령이지만, 분리 모드에서는 1초 주기 tail마다 로그인하지 않도록 열려 있는 SFTP를 쓴다.
+pub async fn read_range(session: &SshSession, path: &str, offset: u64, len: u64) -> AppResult<Vec<u8>> {
+    use tokio::io::{AsyncReadExt, AsyncSeekExt};
+
+    if session.profile.separate_sessions {
+        let guard = session.sftp.lock().await;
+        if let Some(sftp) = guard.as_ref() {
+            let mut file = sftp.open(path).await?;
+            file.seek(std::io::SeekFrom::Start(offset)).await?;
+            let mut out = Vec::new();
+            file.take(len).read_to_end(&mut out).await?;
+            return Ok(out);
+        }
+    }
+    let cmd = format!("tail -c +{} -- {} | head -c {}", offset + 1, shell_quote(path), len);
+    Ok(run_command(session, &cmd).await?.0)
+}
+
 /// 경로 존재 여부 (업로드/이동 전 이름 충돌 사전 점검용)
 pub async fn exists(session: &SshSession, path: &str) -> AppResult<bool> {
     let sftp_guard = session.sftp.lock().await;

@@ -9,7 +9,7 @@
 //! GNU 전용 옵션(`--`, `head -c`, `find -printf` 등)은 쓰지 않는다.
 
 use crate::error::{AppError, AppResult};
-use crate::ssh::connection::{shell_quote, SshClientHandler, SshSession};
+use crate::ssh::connection::{shell_quote, SessionChannel, SshClientHandler, SshSession};
 use crate::ssh::sftp::{FileEntry, FileStat};
 use russh::{client, Channel, ChannelMsg};
 
@@ -93,18 +93,15 @@ fn perl_command(script: &str, args: &[&str]) -> String {
     cmd
 }
 
-pub async fn open_exec(
-    handle: &client::Handle<SshClientHandler>,
-    cmd: &str,
-) -> AppResult<Channel<client::Msg>> {
-    let channel = handle.channel_open_session().await?;
+pub async fn open_exec(session: &SshSession, cmd: &str) -> AppResult<SessionChannel> {
+    let channel = session.open_channel().await?;
     channel.exec(true, cmd).await?;
     Ok(channel)
 }
 
 /// 채널이 닫힐 때까지 stdout/stderr/종료 코드 수집.
 /// 종료 코드는 EOF 뒤에 오는 서버가 많아 Close까지 기다린다.
-pub async fn collect(mut channel: Channel<client::Msg>) -> ExecOutput {
+pub async fn collect(channel: &mut Channel<client::Msg>) -> ExecOutput {
     let mut out = ExecOutput { stdout: Vec::new(), stderr: Vec::new(), code: None };
     while let Some(msg) = channel.wait().await {
         match msg {
@@ -123,26 +120,23 @@ async fn exec_on(
     cmd: &str,
     stdin: &[u8],
 ) -> AppResult<ExecOutput> {
-    let channel = open_exec(handle, cmd).await?;
+    let mut channel = handle.channel_open_session().await?;
+    channel.exec(true, cmd).await?;
     if !stdin.is_empty() {
         channel.data(stdin).await?;
     }
     // 입력을 기다리는 명령(cat 등)이 끝나도록 항상 EOF 전송
     channel.eof().await?;
-    Ok(collect(channel).await)
+    Ok(collect(&mut channel).await)
 }
 
 pub async fn exec(session: &SshSession, cmd: &str, stdin: &[u8]) -> AppResult<ExecOutput> {
-    // 핸들 락은 채널 생성까지만 잡는다 — 긴 명령이 다른 요청을 막지 않게
-    let channel = {
-        let handle = session.handle.lock().await;
-        open_exec(&handle, cmd).await?
-    };
+    let mut channel = open_exec(session, cmd).await?;
     if !stdin.is_empty() {
         channel.data(stdin).await?;
     }
     channel.eof().await?;
-    Ok(collect(channel).await)
+    Ok(collect(&mut channel).await)
 }
 
 /// SFTP 대신 셸 명령으로 파일을 다룰 수 있는지 판정. 불가하면 사유를 반환한다.

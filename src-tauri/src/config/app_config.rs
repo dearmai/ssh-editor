@@ -24,6 +24,13 @@ pub struct ConnectionProfile {
     /// 켜면 터미널을 만들지 않고, 셸 대체 파일 접근·exec 기반 점검을 쓰지 않는다.
     #[serde(default)]
     pub sftp_only: bool,
+    /// 한 SSH 연결에서 채널을 하나만 허용하는 서버(보안 프로그램 등)용.
+    /// 켜면 기본 연결은 SFTP만 쓰고, 터미널·명령 실행은 매번 별도 SSH 연결을 연다.
+    #[serde(default)]
+    pub separate_sessions: bool,
+    /// 대용량 파일 열기·보기 모드(tail -f, 서버 검색) 허용. 기본은 꺼짐 (프론트에서 판정).
+    #[serde(default)]
+    pub large_file_view: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -78,6 +85,8 @@ mod tests {
         let json = r#"{"id":"a","name":"a","hostname":"h","port":22,"username":"u","authType":"agent","lastPath":null}"#;
         let p: ConnectionProfile = serde_json::from_str(json).unwrap();
         assert!(!p.sftp_only);
+        assert!(!p.separate_sessions);
+        assert!(!p.large_file_view);
     }
 
     #[test]
@@ -86,5 +95,14 @@ mod tests {
         let p: ConnectionProfile = serde_json::from_str(json).unwrap();
         assert!(p.sftp_only);
         assert!(serde_json::to_string(&p).unwrap().contains("\"sftpOnly\":true"));
+    }
+
+    #[test]
+    fn connection_options_round_trip_as_camel_case() {
+        let json = r#"{"id":"a","name":"a","hostname":"h","port":22,"username":"u","authType":"agent","lastPath":null,"separateSessions":true,"largeFileView":true}"#;
+        let p: ConnectionProfile = serde_json::from_str(json).unwrap();
+        assert!(p.separate_sessions && p.large_file_view);
+        let out = serde_json::to_string(&p).unwrap();
+        assert!(out.contains("\"separateSessions\":true") && out.contains("\"largeFileView\":true"));
     }
 }

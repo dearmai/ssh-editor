@@ -11,7 +11,7 @@ const source = ts.transpileModule(
   { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }
 ).outputText;
 
-function setup(ipc = {}, choice = '취소') {
+function setup(ipc = {}, choice = '취소', profile = { largeFileView: true }) {
   const dependencies = {
     zustand: { create },
     '@tauri-apps/plugin-dialog': { message: async () => choice },
@@ -36,6 +36,9 @@ function setup(ipc = {}, choice = '취소') {
     './logStore': { log: { info() {}, warn() {}, error() {} } },
     './fileTreeStore': {},
     './transferStore': {},
+    './connectionStore': {
+      useConnectionStore: { getState: () => ({ activeConnections: [{ sessionId: 'remote', profile }] }) },
+    },
   };
   const exports = {};
   runInNewContext(source, { exports, require: (id) => dependencies[id] });
@@ -110,6 +113,26 @@ test('분할한 탭을 유지하고 그룹별로 임시 탭을 교체한다', as
   await open('d');
   assert.deepEqual(ids('g1'), ['local:/a', 'local:/d']);
   assert.deepEqual(ids(second), ['local:/a', 'local:/b']);
+});
+
+test('서버 설정이 꺼져 있으면(기본값) 원격 대용량 파일을 열지 않는다', async () => {
+  const big = async () => ({ size: 2 * 1024 * 1024, isBinary: false });
+  const { store, open, ids } = setup({ sftpProbe: big, localProbe: big }, '취소', {});
+  await open('large', 'remote');
+  assert.equal(store.getState().pendingOpen.blocked, true);
+  assert.equal(store.getState().pendingOpen.editable, false);
+  await store.getState().resolveOpen('view');
+  assert.deepEqual(ids(), []);
+  // 로컬 파일은 서버 설정과 무관하다
+  await open('large');
+  assert.equal(store.getState().pendingOpen.blocked, false);
+});
+
+test('서버 설정이 꺼져 있어도 작은 바이너리는 Hex 보기로 열 수 있다', async () => {
+  const { store, open, ids } = setup({ sftpProbe: async () => ({ size: 10, isBinary: true }) }, '취소', {});
+  await open('bin', 'remote');
+  await store.getState().resolveOpen('hex');
+  assert.deepEqual(ids(), ['remote:/bin#hex']);
 });
 
 test('대용량 보기 탭도 임시 탭으로 교체한다', async () => {

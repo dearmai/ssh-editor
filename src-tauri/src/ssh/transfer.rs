@@ -297,10 +297,7 @@ async fn upload_via_shell(
     total: u64,
 ) -> AppResult<()> {
     let cmd = shell_fs::sh_command("cat > \"$1\"", &[remote_path]);
-    let channel = {
-        let handle = session.handle.lock().await;
-        shell_fs::open_exec(&handle, &cmd).await?
-    };
+    let mut channel = shell_fs::open_exec(session, &cmd).await?;
 
     let mut buf = vec![0u8; CHUNK];
     let mut transferred = 0u64;
@@ -329,7 +326,7 @@ async fn upload_via_shell(
         }
     }
     channel.eof().await?;
-    shell_fs::collect(channel).await.check("업로드")?;
+    shell_fs::collect(&mut channel).await.check("업로드")?;
     emit_progress(app, id, transferred, total, "done", None, 0.0);
     Ok(())
 }
@@ -346,10 +343,7 @@ async fn download_via_shell(
     let tool = *session.stat_tool.lock().await;
     let total = shell_fs::stat(session, tool, remote_path).await?.size;
     let cmd = shell_fs::sh_command("cat \"$1\"", &[remote_path]);
-    let mut channel = {
-        let handle = session.handle.lock().await;
-        shell_fs::open_exec(&handle, &cmd).await?
-    };
+    let mut channel = shell_fs::open_exec(session, &cmd).await?;
     channel.eof().await?;
     let mut local = tokio::fs::File::create(local_path).await?;
 
@@ -468,8 +462,7 @@ pub async fn download_dir(
     let mut transferred = 0u64;
     let mut canceled = false;
     {
-        let handle = session.handle.lock().await;
-        let mut channel = handle.channel_open_session().await?;
+        let mut channel = session.open_channel().await?;
         let cat_cmd = format!("cat {}", shell_quote(&tmp));
         channel.exec(true, cat_cmd.as_str()).await?;
 

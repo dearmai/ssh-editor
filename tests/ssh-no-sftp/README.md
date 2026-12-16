@@ -31,6 +31,17 @@ App connection settings:
 The password is a disposable fixture credential. The published port binds only
 to the local host. Stop the fixture with `podman stop ssh-editor-no-sftp`.
 
+## Single-session variant
+
+The same image can emulate a server that permits only one channel per SSH
+connection (SFTP enabled, `MaxSessions 1`), used to test the "separate sessions"
+connection option. Run this from PowerShell; Git Bash rewrites the sshd path.
+
+```powershell
+podman run -d --rm --name ssh-editor-single-session -p 127.0.0.1:22223:22 localhost/ssh-editor-no-sftp /usr/sbin/sshd -D -e -o MaxSessions=1 -o "Subsystem=sftp internal-sftp"
+cargo test --manifest-path src-tauri/Cargo.toml --lib single_session_live -- --ignored --nocapture
+```
+
 ## Verified on 2026-11-12
 
 The live Rust integration test passed against this Podman server:

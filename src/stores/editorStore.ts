@@ -18,6 +18,7 @@ import { detectLanguage } from '../utils/languageDetect';
 import { log } from './logStore';
 import { useFileTreeStore } from './fileTreeStore';
 import { useTransferStore } from './transferStore';
+import { useConnectionStore } from './connectionStore';
 
 export type SplitDirection = 'horizontal' | 'vertical';
 export type DropSide = 'left' | 'right' | 'top' | 'bottom';
@@ -60,6 +61,10 @@ export interface PendingOpen {
   isBinary: boolean;
   /** 일반 한도 초과 ~ 대용량 한도 이하: 편집기로 전체 열기도 허용 */
   editable: boolean;
+  /** 서버 설정에서 대용량 파일 열기를 켜지 않음: 다운로드만 허용 */
+  blocked: boolean;
+  /** 일반 한도 (바이트, 안내 문구용) */
+  normalLimit: number;
   /** 대용량 한도 (바이트, 안내 문구용) */
   largeLimit: number;
 }
@@ -256,7 +261,14 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
     const { normal, large } = openLimits(connectionId);
     if (isBinary && focusExisting(set, get(), `${tabId}${HEX_SUFFIX}`)) return;
     if (isBinary || size > normal) {
-      set({ pendingOpen: { connectionId, entry, size, isBinary, editable: !isBinary && size <= large, largeLimit: large } });
+      const blocked = size > normal && !largeFileAllowed(connectionId);
+      set({
+        pendingOpen: {
+          connectionId, entry, size, isBinary, blocked,
+          editable: !blocked && !isBinary && size <= large,
+          normalLimit: normal, largeLimit: large,
+        },
+      });
       return;
     }
 
@@ -271,6 +283,7 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
       useTransferStore.getState().downloadFile(p.connectionId, p.entry.path, p.entry.name);
       return;
     }
+    if (p.blocked) return;
     try {
       if (mode === 'edit') await performOpen(set, p.connectionId, p.entry);
       else if (mode === 'hex') openViewerTab(set, p.connectionId, p.entry, 'hex');
@@ -983,6 +996,13 @@ async function saveSegment(set: SetFn, tab: EditorTab) {
     toastError(`구간 저장 실패: ${String(e)}`);
     throw e;
   }
+}
+
+/** 대용량 파일 열기·보기 모드 허용 여부. 로컬은 항상, 원격은 서버 설정에서 켠 경우만 */
+function largeFileAllowed(connectionId: string): boolean {
+  if (connectionId === 'local') return true;
+  return !!useConnectionStore.getState().activeConnections
+    .find((c) => c.sessionId === connectionId)?.profile.largeFileView;
 }
 
 /** 이미 열린 탭이면 그 그룹으로 포커스하고 true */

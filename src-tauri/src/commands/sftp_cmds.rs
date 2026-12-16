@@ -47,13 +47,7 @@ pub async fn sftp_log_chunk(
     } else {
         256 * 1024
     };
-    let cmd = format!(
-        "tail -c +{} -- {} | head -c {}",
-        start + 1,
-        shell_quote(&path),
-        count
-    );
-    let (bytes, _) = run_command(&session, &cmd).await?;
+    let bytes = sftp::read_range(&session, &path, start, count).await?;
     let end = (start + bytes.len() as u64).min(size);
     Ok(LogChunk {
         text: String::from_utf8_lossy(&bytes).into_owned(),

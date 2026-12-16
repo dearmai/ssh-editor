@@ -39,6 +39,10 @@ export interface ConnectionProfile {
   proxy?: ProxyConfig | null;
   /** SFTP 전용 서버 — 터미널(셸) 기능을 사용하지 않는다 */
   sftpOnly?: boolean;
+  /** 터미널·명령 실행을 SFTP와 별도의 SSH 연결로 연다 (한 연결에 채널 하나만 허용하는 서버용) */
+  separateSessions?: boolean;
+  /** 대용량 파일 열기·보기 모드(tail -f, 서버 검색) 허용. 기본은 꺼짐 */
+  largeFileView?: boolean;
 }
 
 export interface PingInfo {

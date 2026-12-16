@@ -1,4 +1,5 @@
 use crate::error::{AppError, AppResult};
+use crate::ssh::connection::check_alive;
 use crate::ssh::SshConnectionPool;
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use dashmap::DashMap;
@@ -113,11 +114,9 @@ pub async fn create_terminal(
     session.ensure_shell_allowed("터미널")?;
     let terminal_id = uuid::Uuid::new_v4().to_string();
 
-    // 핸들 락은 채널 열기까지만 — 응답 대기 중 다른 작업(파일 조회 등)을 막지 않는다.
-    let mut channel = {
-        let handle = session.handle.lock().await;
-        handle.channel_open_session().await?
-    };
+    let mut channel = session.open_channel().await?;
+    // 전용 연결을 쓰는 터미널이 혼자 끊겼는지 판별할 때만 쓴다. 세션 수명은 늘리지 않는다.
+    let separate = session.profile.separate_sessions.then(|| Arc::downgrade(&session));
     // 응답을 확인해 PTY/셸 거부를 "시작 직후 종료"가 아닌 명확한 에러로 보고한다.
     let mut early: Vec<u8> = Vec::new();
     channel
@@ -210,6 +209,16 @@ pub async fn create_terminal(
             }
         }
         let was_live = sessions.remove(&tid).is_some();
+        // 터미널 전용 연결만 끊기면 재접속 흐름이 돌지 않아 죽은 탭이 남는다.
+        // 기본 연결이 살아 있으면 종료로 알리고, 함께 끊겼으면 재접속 복원에 맡긴다.
+        if !shell_exited && was_live {
+            if let Some(session) = separate.and_then(|s| s.upgrade()) {
+                if check_alive(&session).await {
+                    shell_exited = true;
+                    push_tail(&mut tail, "\n터미널 전용 SSH 연결이 끊어졌습니다".as_bytes());
+                }
+            }
+        }
         // 통신 장애(None/전송 실패)는 재접속 시 복원할 수 있게 탭을 남긴다.
         if shell_exited && was_live {
             let _ = app_clone.emit(

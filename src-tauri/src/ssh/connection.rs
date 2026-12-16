@@ -4,10 +4,11 @@ use crate::ssh::proxy;
 use crate::ssh::shell_fs::{self, StatTool};
 use dashmap::DashMap;
 use russh::client;
-use russh::client::AuthResult;
+use russh::client::{AuthResult, Msg};
+use russh::Channel;
 use russh_sftp::client::SftpSession;
 use std::sync::Arc;
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, Semaphore};
 
 pub struct SshClientHandler;
 
@@ -22,9 +23,46 @@ impl client::Handler for SshClientHandler {
     }
 }
 
+/// 분리 모드에서 동시에 진행할 추가 연결의 로그인 수 (sshd MaxStartups·보안 프로그램 차단 방지)
+const MAX_PARALLEL_LOGINS: usize = 3;
+
+/// 인증까지 마친 SSH 연결 (점프 호스트 터널 포함). 버리면 연결도 닫힌다.
+struct Transport {
+    handle: client::Handle<SshClientHandler>,
+    jumps: Vec<client::Handle<SshClientHandler>>,
+}
+
+/// 세션 채널. 분리 모드에서는 채널 전용 SSH 연결을 함께 소유해, 채널을 버리면 그 연결도 닫힌다.
+pub struct SessionChannel {
+    channel: Channel<Msg>,
+    _transport: Option<Transport>,
+}
+
+impl std::ops::Deref for SessionChannel {
+    type Target = Channel<Msg>;
+    fn deref(&self) -> &Self::Target {
+        &self.channel
+    }
+}
+
+impl std::ops::DerefMut for SessionChannel {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.channel
+    }
+}
+
+/// 분리 모드에서 한 번만 조회해 두는 서버 시각 정보
+#[derive(Clone, Copy)]
+pub struct ServerClock {
+    /// 서버 시각 - 로컬 시각 (초)
+    offset_secs: i64,
+    tz_offset_minutes: i32,
+}
+
 pub struct SshSession {
     pub id: String,
     pub profile: ConnectionProfile,
+    /// 기본 연결. 분리 모드에서는 SFTP 채널 전용이므로 여기서 채널을 직접 열지 말고 `open_channel`을 쓴다.
     pub handle: Mutex<client::Handle<SshClientHandler>>,
     /// None이면 SFTP 서브시스템을 쓸 수 없는 서버 — 파일 작업은 셸 대체 경로(`shell_fs`) 사용
     pub sftp: Mutex<Option<SftpSession>>,
@@ -32,6 +70,10 @@ pub struct SshSession {
     pub stat_tool: Mutex<StatTool>,
     /// 점프 호스트 핸들 — 최종 세션의 터널이 살아 있도록 보관만 한다
     pub jumps: Mutex<Vec<client::Handle<SshClientHandler>>>,
+    /// 분리 모드: 추가 연결의 동시 로그인 제한
+    login_gate: Semaphore,
+    /// 분리 모드: 서버 시각 캐시. 조회에 실패하면 `Some(None)` — 재접속 전까지 다시 시도하지 않는다.
+    clock: Mutex<Option<Option<ServerClock>>>,
 }
 
 impl SshSession {
@@ -41,6 +83,42 @@ impl SshSession {
             return Err(AppError::Other(format!(
                 "SFTP 전용 서버에서는 {feature} 기능을 사용할 수 없습니다"
             )));
+        }
+        Ok(())
+    }
+
+    /// 셸·명령 실행용 세션 채널을 연다.
+    /// 분리 모드에서는 기존 연결에 채널을 추가하지 않고 새 SSH 연결을 만들어 그 위에 연다.
+    /// 기본 모드의 핸들 락은 채널 열기까지만 잡아, 긴 명령이 다른 요청을 막지 않게 한다.
+    pub async fn open_channel(&self) -> AppResult<SessionChannel> {
+        if !self.profile.separate_sessions {
+            let handle = self.handle.lock().await;
+            let channel = handle.channel_open_session().await?;
+            return Ok(SessionChannel { channel, _transport: None });
+        }
+        let _permit = self
+            .login_gate
+            .acquire()
+            .await
+            .map_err(|e| AppError::Other(e.to_string()))?;
+        let open = async {
+            let transport = connect_transport(&self.profile).await?;
+            let channel = transport.handle.channel_open_session().await?;
+            Ok::<_, AppError>(SessionChannel { channel, _transport: Some(transport) })
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(20), open)
+            .await
+            .map_err(|_| AppError::Other("별도 SSH 연결 시간 초과 (20초)".to_string()))?
+            .map_err(|e| AppError::Other(format!("별도 SSH 연결 실패: {e}")))
+    }
+
+    /// 채널을 열지 않고 SSH keepalive 왕복으로 기본 연결이 살아 있는지 확인한다.
+    async fn ping_transport(&self) -> AppResult<()> {
+        let handle = self.handle.lock().await;
+        handle.send_ping().await?;
+        // send_ping은 응답 대기 중 연결이 끊겨도 Ok를 반환하므로 상태를 다시 본다.
+        if handle.is_closed() {
+            return Err(AppError::Other("SSH 연결이 끊어짐".to_string()));
         }
         Ok(())
     }
@@ -95,6 +173,9 @@ pub struct PingInfo {
 pub async fn ping_server(session: &SshSession) -> AppResult<PingInfo> {
     // SFTP 전용 서버는 exec가 막혀 있어(또는 sftp-server가 떠서) 응답 없이 대기만 한다.
     session.ensure_shell_allowed("서버 시각 조회")?;
+    if session.profile.separate_sessions {
+        return ping_separate(session).await;
+    }
     tokio::time::timeout(
         std::time::Duration::from_secs(8),
         ping_server_inner(session),
@@ -107,14 +188,55 @@ pub async fn ping_server(session: &SshSession) -> AppResult<PingInfo> {
 /// POSIX 필드만 사용해 UTC 시각과 로컬 시각을 함께 받고, 차이로 타임존 오프셋을 계산한다.
 const PING_DATE_CMD: &str = "date -u '+%Y %m %d %H %M %S'; date '+%Y %m %d %H %M %S'";
 
+fn local_epoch() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+/// 분리 모드 ping. 몇 초마다 호출되므로 매번 로그인하지 않도록 서버 시각은 접속당 한 번만 조회하고,
+/// 왕복 지연은 기본 연결의 keepalive로 측정한다.
+async fn ping_separate(session: &SshSession) -> AppResult<PingInfo> {
+    let clock = {
+        let mut cached = session.clock.lock().await;
+        match *cached {
+            Some(clock) => clock,
+            None => {
+                let query = tokio::time::timeout(
+                    std::time::Duration::from_secs(30),
+                    ping_server_inner(session),
+                );
+                let clock = match query.await {
+                    Ok(Ok(info)) => Some(ServerClock {
+                        offset_secs: info.epoch - local_epoch(),
+                        tz_offset_minutes: info.tz_offset_minutes,
+                    }),
+                    _ => None,
+                };
+                *cached = Some(clock);
+                clock
+            }
+        }
+    }
+    .ok_or_else(|| AppError::Other("서버 시각을 조회할 수 없습니다".to_string()))?;
+
+    let start = std::time::Instant::now();
+    tokio::time::timeout(std::time::Duration::from_secs(8), session.ping_transport())
+        .await
+        .map_err(|_| AppError::Other("ping 시간 초과 (8초)".to_string()))??;
+    Ok(PingInfo {
+        epoch: local_epoch() + clock.offset_secs,
+        tz_offset_minutes: clock.tz_offset_minutes,
+        ping_ms: start.elapsed().as_millis() as u64,
+    })
+}
+
 async fn ping_server_inner(session: &SshSession) -> AppResult<PingInfo> {
     use russh::ChannelMsg;
 
     let start = std::time::Instant::now();
-    let mut channel = {
-        let handle = session.handle.lock().await;
-        handle.channel_open_session().await?
-    };
+    let mut channel = session.open_channel().await?;
     channel.exec(true, PING_DATE_CMD).await?;
 
     let mut out: Vec<u8> = Vec::new();
@@ -144,6 +266,13 @@ async fn ping_server_inner(session: &SshSession) -> AppResult<PingInfo> {
 pub async fn check_alive(session: &SshSession) -> bool {
     use russh::ChannelMsg;
 
+    if session.profile.separate_sessions {
+        return matches!(
+            tokio::time::timeout(std::time::Duration::from_secs(5), session.ping_transport()).await,
+            Ok(Ok(()))
+        );
+    }
+
     if session.profile.sftp_only {
         // SFTP 전용: exec 대신 SFTP 요청 왕복으로 확인
         let probe = async {
@@ -157,10 +286,7 @@ pub async fn check_alive(session: &SshSession) -> bool {
     }
 
     let probe = async {
-        let mut channel = {
-            let handle = session.handle.lock().await;
-            handle.channel_open_session().await.ok()?
-        };
+        let mut channel = session.open_channel().await.ok()?;
         channel.exec(true, "exit 0").await.ok()?;
         loop {
             match channel.wait().await {
@@ -218,11 +344,10 @@ fn parse_civil_seconds(line: &str) -> Option<i64> {
 pub async fn run_command(session: &SshSession, cmd: &str) -> AppResult<(Vec<u8>, i32)> {
     use russh::ChannelMsg;
 
-    // SFTP 전용 서버에서는 exec가 응답 없이 핸들 락을 붙잡을 수 있어 즉시 실패시킨다.
+    // SFTP 전용 서버에서는 exec가 응답 없이 대기만 할 수 있어 즉시 실패시킨다.
     session.ensure_shell_allowed("원격 명령 실행이 필요한")?;
 
-    let handle = session.handle.lock().await;
-    let mut channel = handle.channel_open_session().await?;
+    let mut channel = session.open_channel().await?;
     channel.exec(true, cmd).await?;
 
     let mut out: Vec<u8> = Vec::new();
@@ -272,6 +397,8 @@ async fn ssh_connect_impl(profile: ConnectionProfile) -> AppResult<Arc<SshSessio
         sftp: Mutex::new(files.sftp),
         stat_tool: Mutex::new(files.stat_tool),
         jumps: Mutex::new(jumps),
+        login_gate: Semaphore::new(MAX_PARALLEL_LOGINS),
+        clock: Mutex::new(None),
     });
     Ok(session)
 }
@@ -329,19 +456,28 @@ async fn open_sftp(handle: &client::Handle<SshClientHandler>) -> Result<SftpSess
 /// SFTP 전용 서버는 셸 대체 경로를 시도하지 않는다 (명령 실행이 막혀 있어 대기만 길어짐).
 async fn detect_file_access(
     handle: &client::Handle<SshClientHandler>,
-    sftp_only: bool,
+    profile: &ConnectionProfile,
 ) -> AppResult<FileAccess> {
     let sftp_err = match open_sftp(handle).await {
         Ok(sftp) => return Ok(FileAccess { sftp: Some(sftp), stat_tool: StatTool::Gnu }),
         Err(e) => e,
     };
-    if sftp_only {
+    if profile.sftp_only {
         return Err(AppError::Other(format!(
             "SFTP 전용 서버로 설정되어 있으나 SFTP를 사용할 수 없습니다: {}",
             sftp_err
         )));
     }
-    match shell_fs::probe(handle).await {
+    // 분리 모드에서는 SFTP 시도로 이미 채널을 쓴 연결을 재사용하지 않는다.
+    let probed = if profile.separate_sessions {
+        match connect_transport(profile).await {
+            Ok(transport) => shell_fs::probe(&transport.handle).await,
+            Err(e) => Err(format!("별도 SSH 연결 실패: {e}")),
+        }
+    } else {
+        shell_fs::probe(handle).await
+    };
+    match probed {
         Ok(stat_tool) => Ok(FileAccess { sftp: None, stat_tool }),
         Err(shell_err) => Err(AppError::Other(format!(
             "원격 파일 접근 불가 — SFTP: {} / 셸 대체 경로: {}",
@@ -353,6 +489,13 @@ async fn detect_file_access(
 /// 프로필로 새 SSH 핸들과 SFTP 세션을 생성한다 (프록시·점프 호스트 경유 + 인증 + SFTP 초기화).
 /// 최초 접속과 재접속에서 공통으로 사용한다. 점프 호스트 핸들은 터널 유지를 위해 함께 반환한다.
 async fn establish(profile: &ConnectionProfile) -> AppResult<Established> {
+    let Transport { handle, jumps } = connect_transport(profile).await?;
+    let files = detect_file_access(&handle, profile).await?;
+    Ok((handle, files, jumps))
+}
+
+/// 프록시·점프 호스트를 거쳐 대상 서버에 접속하고 인증까지 마친다 (채널은 열지 않음).
+async fn connect_transport(profile: &ConnectionProfile) -> AppResult<Transport> {
     let mut config = client::Config::default();
     // 유휴 연결(서버 다운/슬립 후 복귀 등)을 능동적으로 감지하기 위한 keepalive.
     // 응답 없는 keepalive가 누적되면 러스시 이벤트 루프가 종료되어 채널 작업이 빠르게 실패한다.
@@ -401,8 +544,7 @@ async fn establish(profile: &ConnectionProfile) -> AppResult<Established> {
         jumps.push(std::mem::replace(&mut handle, next));
     }
 
-    let files = detect_file_access(&handle, profile.sftp_only).await?;
-    Ok((handle, files, jumps))
+    Ok(Transport { handle, jumps })
 }
 
 async fn authenticate(handle: &mut client::Handle<SshClientHandler>, hop: &Hop<'_>) -> AppResult<()> {
@@ -473,6 +615,7 @@ pub async fn reconnect_session(session: &SshSession) -> AppResult<()> {
     *session.sftp.lock().await = files.sftp;
     *session.stat_tool.lock().await = files.stat_tool;
     *session.jumps.lock().await = jumps;
+    *session.clock.lock().await = None;
     Ok(())
 }
 

@@ -97,7 +97,15 @@ export const useConnectionStore = create<ConnectionStore>((set, get) => ({
   updateProfile: async (profile) => {
     await saveProfile(profile);
     const profiles = await loadProfiles();
-    set({ profiles });
+    // 대용량 파일 열기는 화면에서만 판정하므로 재접속 없이 연결 중인 서버에도 바로 적용한다.
+    set((state) => ({
+      profiles,
+      activeConnections: state.activeConnections.map((c) =>
+        c.profile.id === profile.id
+          ? { ...c, profile: { ...c.profile, largeFileView: profile.largeFileView } }
+          : c
+      ),
+    }));
   },
 
   removeProfile: async (id) => {

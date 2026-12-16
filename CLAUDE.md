@@ -31,6 +31,7 @@ npm run icons            # icons/icon.svg → icns/ico/png 재생성 (tauri icon
 - **IPC 경계**: 프론트는 `src/ipc/commands.ts`(invoke)·`events.ts`(listen)만 통해 Rust와 통신. 새 백엔드 기능은 ① `src-tauri/src/commands/*`에 `#[tauri::command]` 추가 → ② `lib.rs`의 `generate_handler!`에 등록 → ③ `ipc/commands.ts`에 래퍼 추가 순서.
 - **상태관리(zustand)**: `connectionStore`(연결/프로필/디렉토리), `fileTreeStore`(트리 캐시·rootPath), `editorStore`(탭·분할), `terminalStore`(터미널 세션), `logStore`(동작 로그), `settingsStore`(폰트·테마, persist).
 - **연결 풀**: Rust `SshConnectionPool`(DashMap)이 백엔드 프로세스에 sessionId로 세션 보관. **여러 창이 같은 백엔드를 공유**하므로 sessionId는 전역.
+- **SSH 채널**: 셸·exec 채널은 항상 `session.open_channel()`로 열 것(`session.handle`에 직접 `channel_open_session` 금지). 프로필의 `separateSessions`가 켜지면 채널마다 별도 SSH 연결을 만들고 채널과 함께 닫는다. 이 모드에서는 exec 한 번이 로그인 한 번이므로 주기적 작업은 SFTP나 keepalive로 처리.
 - **로그**: 스토어 밖에서도 `import { log } from 'stores/logStore'` → `log.info/warn/error(...)`. 주요 동작(연결, 파일 열기/저장, 터미널 생성)에 이미 연결됨.
 
 ## ⚠️ 핵심 주의사항 (반복 실수 방지)
