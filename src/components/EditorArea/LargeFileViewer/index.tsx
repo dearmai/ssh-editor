@@ -27,7 +27,8 @@ export default function LargeFileViewer({ tabId }: { tabId: string }) {
   const path = tab?.remotePath ?? '';
   const revision = useEditorStore((s) => s.fileRevisions[path] ?? 0);
   const fontSize = useSettingsStore((s) => s.editorFontSize);
-  const lh = Math.round(fontSize * 1.5);
+  const lineHeight = useSettingsStore((s) => s.editorLineHeight);
+  const lh = Math.round(fontSize * lineHeight);
 
   const [index, setIndex] = useState<Index | null>(null);
   const [error, setError] = useState('');

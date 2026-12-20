@@ -2,6 +2,7 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { FileSymlink, FolderOpen, Indent, Lock, Palette, Plus, RotateCcw, Type, X } from 'lucide-react';
 import {
   applyUiFont,
+  DEFAULT_LINE_HEIGHT,
   DEFAULT_MONO_FONT,
   DEFAULT_UI_FONT,
   MAX_OPEN_MB,
@@ -148,6 +149,28 @@ interface Props {
 }
 
 type LimitKey = 'localNormalMB' | 'localLargeMB' | 'remoteNormalMB' | 'remoteLargeMB' | 'ecoThresholdMB';
+
+/** 줄 높이는 배수로 저장하고 백분율로 표시한다. */
+function LineHeightField({ value, onChange }: { value: number; onChange: (value: number) => void }) {
+  return (
+    <label className={styles.field} style={{ width: 90 }}>
+      <span className={styles.label}>줄 높이 (%)</span>
+      <input
+        type="number"
+        min={100}
+        max={300}
+        step={10}
+        value={Math.round(value * 100)}
+        onChange={(e) => {
+          const percent = e.target.valueAsNumber;
+          onChange(Number.isFinite(percent)
+            ? Math.min(3, Math.max(1, percent / 100))
+            : DEFAULT_LINE_HEIGHT);
+        }}
+      />
+    </label>
+  );
+}
 
 /** 용량(MB) 입력 — 입력 중엔 그대로 두고, 벗어날 때 범위를 맞춘다 */
 function MbInput({ k, label }: { k: LimitKey; label: string }) {
@@ -300,8 +323,8 @@ export default function SettingsDialog({ open, onClose }: Props) {
 
   // 변경 시 즉시 UI 폰트 반영
   useEffect(() => {
-    applyUiFont({ uiFontFamily: s.uiFontFamily, uiFontSize: s.uiFontSize });
-  }, [s.uiFontFamily, s.uiFontSize]);
+    applyUiFont({ uiFontFamily: s.uiFontFamily, uiFontSize: s.uiFontSize, uiLineHeight: s.uiLineHeight });
+  }, [s.uiFontFamily, s.uiFontSize, s.uiLineHeight]);
 
   return (
     <Dialog.Root open={open} onOpenChange={(o) => !o && onClose()}>
@@ -407,6 +430,7 @@ export default function SettingsDialog({ open, onClose }: Props) {
                       onChange={(e) => s.set('uiFontSize', Number(e.target.value) || 13)}
                     />
                   </div>
+                  <LineHeightField value={s.uiLineHeight} onChange={(v) => s.set('uiLineHeight', v)} />
                 </div>
 
                 {/* 에디터 폰트 */}
@@ -431,20 +455,7 @@ export default function SettingsDialog({ open, onClose }: Props) {
                       onChange={(e) => s.set('editorFontSize', Number(e.target.value) || 14)}
                     />
                   </div>
-                  <div className={styles.field} style={{ width: 90 }}>
-                    <label className={styles.label}>줄 높이 (배수)</label>
-                    <input
-                      type="number"
-                      min={1}
-                      max={3}
-                      step={0.1}
-                      value={s.editorLineHeight}
-                      onChange={(e) => {
-                        const v = Number(e.target.value);
-                        s.set('editorLineHeight', v ? Math.min(3, Math.max(1, v)) : 1.5);
-                      }}
-                    />
-                  </div>
+                  <LineHeightField value={s.editorLineHeight} onChange={(v) => s.set('editorLineHeight', v)} />
                 </div>
 
                 <div
@@ -478,10 +489,13 @@ export default function SettingsDialog({ open, onClose }: Props) {
                       onChange={(e) => s.set('terminalFontSize', Number(e.target.value) || 14)}
                     />
                   </div>
+                  <LineHeightField value={s.terminalLineHeight} onChange={(v) => s.set('terminalLineHeight', v)} />
                 </div>
 
-                <div className={styles.preview} style={{ fontFamily: s.terminalFontFamily, fontSize: s.terminalFontSize }}>
+                <div className={styles.preview} style={{ fontFamily: s.terminalFontFamily, fontSize: s.terminalFontSize, lineHeight: s.terminalLineHeight }}>
                   user@host:~$ echo "안녕하세요"  0Oo1lI
+                  <br />
+                  안녕하세요
                 </div>
               </>
             )}
@@ -590,7 +604,7 @@ export default function SettingsDialog({ open, onClose }: Props) {
                 className={styles.cancelBtn}
                 onClick={() => {
                   s.reset();
-                  applyUiFont({ uiFontFamily: DEFAULT_UI_FONT, uiFontSize: 13 });
+                  applyUiFont({ uiFontFamily: DEFAULT_UI_FONT, uiFontSize: 13, uiLineHeight: DEFAULT_LINE_HEIGHT });
                 }}
               >
                 <RotateCcw size={13} style={{ marginRight: 4, verticalAlign: '-2px' }} />

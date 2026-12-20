@@ -112,6 +112,7 @@ export default function App() {
 
   const uiFontFamily = useSettingsStore((s) => s.uiFontFamily);
   const uiFontSize = useSettingsStore((s) => s.uiFontSize);
+  const uiLineHeight = useSettingsStore((s) => s.uiLineHeight);
   const editorFontFamily = useSettingsStore((s) => s.editorFontFamily);
   const editorFontSize = useSettingsStore((s) => s.editorFontSize);
   const theme = useSettingsStore((s) => s.theme);
@@ -377,8 +378,8 @@ export default function App() {
 
   // UI 폰트 적용
   useEffect(() => {
-    applyUiFont({ uiFontFamily, uiFontSize });
-  }, [uiFontFamily, uiFontSize]);
+    applyUiFont({ uiFontFamily, uiFontSize, uiLineHeight });
+  }, [uiFontFamily, uiFontSize, uiLineHeight]);
 
   // 에디터/터미널 monospace 폰트를 CSS 변수로 적용 (xterm 렌더 폰트 강제)
   useEffect(() => {

@@ -3,6 +3,8 @@ import { persist } from 'zustand/middleware';
 import { DEFAULT_INDENT, DEFAULT_INDENT_BY_EXT, indentKeyFor, type IndentRule } from '../utils/indent';
 import type { LogLevel } from './logStore';
 
+export const DEFAULT_LINE_HEIGHT = 1.1;
+
 export const DEFAULT_UI_FONT =
   "'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif";
 export const DEFAULT_MONO_FONT =
@@ -28,6 +30,8 @@ export interface Settings {
   /** 기본 UI 폰트 (sans-serif) */
   uiFontFamily: string;
   uiFontSize: number;
+  /** UI 줄 높이 (글꼴 크기 배수) */
+  uiLineHeight: number;
   /** 에디터 폰트 (monospace) */
   editorFontFamily: string;
   editorFontSize: number;
@@ -36,6 +40,8 @@ export interface Settings {
   /** 터미널 폰트 (monospace) — 에디터와 별개 */
   terminalFontFamily: string;
   terminalFontSize: number;
+  /** 터미널 줄 높이 (글꼴 크기 배수) */
+  terminalLineHeight: number;
   /** 로그 최소 표시 레벨 */
   logLevelFilter: LogLevel | 'all';
   /** 전역 테마 모드 */
@@ -100,11 +106,13 @@ interface SettingsStore extends Settings {
 const DEFAULTS: Settings = {
   uiFontFamily: DEFAULT_UI_FONT,
   uiFontSize: 13,
+  uiLineHeight: DEFAULT_LINE_HEIGHT,
   editorFontFamily: DEFAULT_MONO_FONT,
   editorFontSize: 14,
-  editorLineHeight: 1.5,
+  editorLineHeight: DEFAULT_LINE_HEIGHT,
   terminalFontFamily: DEFAULT_MONO_FONT,
   terminalFontSize: 14,
+  terminalLineHeight: DEFAULT_LINE_HEIGHT,
   logLevelFilter: 'all',
   theme: 'dark',
   themeOverrides: {},
@@ -247,10 +255,11 @@ export function effectiveTheme(
 }
 
 // ── DOM 적용 ──────────────────────────────────────
-export function applyUiFont(settings: Pick<Settings, 'uiFontFamily' | 'uiFontSize'>) {
+export function applyUiFont(settings: Pick<Settings, 'uiFontFamily' | 'uiFontSize' | 'uiLineHeight'>) {
   const root = document.documentElement;
   root.style.setProperty('--font-ui', settings.uiFontFamily);
   root.style.setProperty('--font-size-base', `${settings.uiFontSize}px`);
+  root.style.setProperty('--line-height-ui', String(settings.uiLineHeight));
 }
 
 /** 에디터/터미널 monospace 폰트를 CSS 변수로 노출 (xterm 렌더 폰트 강제용) */

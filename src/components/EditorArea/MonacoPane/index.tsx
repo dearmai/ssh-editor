@@ -5,6 +5,7 @@ import { useEditorStore } from '../../../stores/editorStore';
 import { useSettingsStore } from '../../../stores/settingsStore';
 import { defineMonacoThemes, getTheme, monacoThemeName } from '../../../themes';
 import { registerCaddyLanguage } from '../../../utils/caddyLang';
+import { registerTomlLanguage } from '../../../utils/tomlLang';
 import styles from './MonacoPane.module.css';
 import { useTextStatsStore } from '../../../stores/textStatsStore';
 import { addStats, textStats, TextStatsIndex } from '../../../utils/textStats';
@@ -81,6 +82,7 @@ export default function MonacoPane({ tabId, groupId }: Props) {
         beforeMount={(monaco) => {
           defineMonacoThemes(monaco);
           registerCaddyLanguage(monaco);
+          registerTomlLanguage(monaco);
         }}
         onMount={(editor) => {
           const model = editor.getModel();

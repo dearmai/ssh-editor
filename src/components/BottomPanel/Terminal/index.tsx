@@ -51,7 +51,8 @@ export default function TerminalPane({ sessionId, connectionId, visible = true }
 
   const terminalFontFamily = useSettingsStore((s) => s.terminalFontFamily);
   const terminalFontSize = useSettingsStore((s) => s.terminalFontSize);
-  const fontRef = useRef({ family: terminalFontFamily, size: terminalFontSize });
+  const terminalLineHeight = useSettingsStore((s) => s.terminalLineHeight);
+  const fontRef = useRef({ family: terminalFontFamily, size: terminalFontSize, lineHeight: terminalLineHeight });
   const resolvedTheme = useSettingsStore((s) => s.resolvedTheme);
   const terminalDarkTheme = useSettingsStore((s) => s.terminalDarkTheme);
   const terminalLightTheme = useSettingsStore((s) => s.terminalLightTheme);
@@ -66,8 +67,8 @@ export default function TerminalPane({ sessionId, connectionId, visible = true }
   ).terminal;
 
   useLayoutEffect(() => {
-    fontRef.current = { family: terminalFontFamily, size: terminalFontSize };
-  }, [terminalFontFamily, terminalFontSize]);
+    fontRef.current = { family: terminalFontFamily, size: terminalFontSize, lineHeight: terminalLineHeight };
+  }, [terminalFontFamily, terminalFontSize, terminalLineHeight]);
 
   // display:none으로 인한 리사이즈/스크롤 이벤트가 오기 전에 원래 위치를 보관한다.
   useLayoutEffect(() => {
@@ -87,7 +88,7 @@ export default function TerminalPane({ sessionId, connectionId, visible = true }
 
   useEffect(() => {
     measureRef.current?.(true);
-  }, [terminalFontFamily, terminalFontSize]);
+  }, [terminalFontFamily, terminalFontSize, terminalLineHeight]);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -111,6 +112,7 @@ export default function TerminalPane({ sessionId, connectionId, visible = true }
       theme: termTheme,
       fontSize: terminalFontSize,
       fontFamily: terminalFontFamily,
+      lineHeight: terminalLineHeight,
       scrollback: 5000,
       cursorBlink: true,
       // OSC 8 하이퍼링크도 일반 URL과 같은 클릭 규칙을 사용한다.
@@ -203,6 +205,7 @@ export default function TerminalPane({ sessionId, connectionId, visible = true }
         term.options.fontFamily = fontRef.current.family;
         term.options.fontSize = fontRef.current.size;
       }
+      term.options.lineHeight = fontRef.current.lineHeight;
       fitAddon.fit();
       sendResize(term.cols, term.rows);
       term.refresh(0, term.rows - 1);
