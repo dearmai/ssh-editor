@@ -46,6 +46,7 @@ docs/*
 !docs/work-log-0.2.2.md
 !docs/work-log-0.2.3.md
 !docs/work-log-0.2.4.md
+!docs/retrospective-0.2.4.md
 !docs/retrospective-0.2.3.md
 
 # ── 코드 서명 개인 키 (docs/codesign.md) ───────

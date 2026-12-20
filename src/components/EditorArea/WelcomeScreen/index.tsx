@@ -1,4 +1,5 @@
-import { FolderOpen, Loader2, Pencil, Plus, Server, Trash2, X } from 'lucide-react';
+import * as ContextMenu from '@radix-ui/react-context-menu';
+import { Copy, FolderOpen, Loader2, Pencil, Plug, Plus, Server, Trash2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useConnectionStore } from '../../../stores/connectionStore';
 import { confirm } from '../../../stores/confirmStore';
@@ -18,9 +19,7 @@ function ConnectedEmptyState() {
     <div className={styles.screen}>
       <div className={styles.appHeader}>
         <FolderOpen size={36} className={styles.appIcon} />
-        <h1 className={styles.appTitle}>
-          {conn ? conn.profile.name : '연결됨'}
-        </h1>
+        <h1 className={styles.appTitle}>{conn ? conn.profile.name : '연결됨'}</h1>
         <p className={styles.appSub}>좌측 파일 트리에서 파일을 선택하세요</p>
       </div>
     </div>
@@ -78,7 +77,7 @@ export default function WelcomeScreen() {
     timersRef.current.push(
       setTimeout(() => {
         if (!cancelledRef.current) setShowCancel(true);
-      }, CANCEL_SHOW_DELAY)
+      }, CANCEL_SHOW_DELAY),
     );
     timersRef.current.push(
       setTimeout(() => {
@@ -88,12 +87,15 @@ export default function WelcomeScreen() {
           setShowCancel(false);
           setError('연결 시간이 초과되었습니다 (30초).');
         }
-      }, CONNECT_TIMEOUT)
+      }, CONNECT_TIMEOUT),
     );
 
     try {
       const rootPath =
-        startPath ?? profile.directories?.[0] ?? profile.lastPath ?? `/home/${profile.username || 'root'}`;
+        startPath ??
+        profile.directories?.[0] ??
+        profile.lastPath ??
+        `/home/${profile.username || 'root'}`;
       const sessionId = await connect(profile, rootPath);
       if (cancelledRef.current) return;
       setRootPath(sessionId, rootPath);
@@ -133,10 +135,8 @@ export default function WelcomeScreen() {
         <div className={styles.connectingBanner}>
           <Loader2 size={16} className={styles.spinner} />
           <span>
-            <strong>
-              {profiles.find((p) => p.id === connecting)?.name ?? connecting}
-            </strong>
-            에 연결 중...
+            <strong>{profiles.find((p) => p.id === connecting)?.name ?? connecting}</strong>에 연결
+            중...
           </span>
           {showCancel && (
             <button className={styles.cancelBtn} onClick={handleCancel}>
@@ -161,64 +161,105 @@ export default function WelcomeScreen() {
                 const shortName = profile.name;
                 const isConn = connecting === profile.id;
                 const dirs = profile.directories ?? [];
+                const address = `${profile.username}@${profile.hostname}${
+                  profile.port !== 22 ? `:${profile.port}` : ''
+                }`;
+                const busy = !!connecting;
                 return (
-                  <div
-                    key={profile.id}
-                    className={`${styles.card} ${isConn ? styles.connecting : ''}`}
-                  >
-                    <div className={styles.cardActions}>
-                      <button
-                        className={styles.cardActionBtn}
-                        onClick={(e) => { e.stopPropagation(); setEditTarget(profile); }}
-                        disabled={!!connecting}
-                        title="접속 정보 수정"
-                      >
-                        <Pencil size={13} />
-                      </button>
-                      <button
-                        className={styles.cardActionBtn}
-                        onClick={(e) => { e.stopPropagation(); handleDelete(profile); }}
-                        disabled={!!connecting}
-                        title="서버 삭제"
-                      >
-                        <Trash2 size={13} />
-                      </button>
-                    </div>
-                    <button
-                      className={styles.cardMain}
-                      onClick={() => handleConnect(profile)}
-                      disabled={!!connecting}
-                    >
-                      {isConn ? (
-                        <Loader2 size={14} className={styles.cardSpinner} />
-                      ) : (
-                        <Server size={14} className={styles.cardIcon} />
-                      )}
-                      <span className={styles.cardName} title={profile.name}>
-                        {shortName}
-                      </span>
-                      <span className={styles.cardMeta}>
-                        {profile.username}@{profile.hostname}
-                        {profile.port !== 22 ? `:${profile.port}` : ''}
-                      </span>
-                    </button>
-                    {dirs.length > 0 && (
-                      <div className={styles.dirChips}>
-                        {dirs.map((dir) => (
+                  <ContextMenu.Root key={profile.id}>
+                    <ContextMenu.Trigger asChild>
+                      <div className={`${styles.card} ${isConn ? styles.connecting : ''}`}>
+                        <div className={styles.cardActions}>
                           <button
-                            key={dir}
-                            className={styles.dirChip}
-                            onClick={() => handleConnect(profile, dir)}
+                            className={styles.cardActionBtn}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setEditTarget(profile);
+                            }}
                             disabled={!!connecting}
-                            title={`${dir} 에서 열기`}
+                            title="접속 정보 수정"
                           >
-                            <FolderOpen size={11} />
-                            {dir.split('/').filter(Boolean).pop() ?? dir}
+                            <Pencil size={13} />
                           </button>
-                        ))}
+                          <button
+                            className={styles.cardActionBtn}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDelete(profile);
+                            }}
+                            disabled={!!connecting}
+                            title="서버 삭제"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                        <button
+                          className={styles.cardMain}
+                          onClick={() => handleConnect(profile)}
+                          disabled={!!connecting}
+                        >
+                          {isConn ? (
+                            <Loader2 size={14} className={styles.cardSpinner} />
+                          ) : (
+                            <Server size={14} className={styles.cardIcon} />
+                          )}
+                          <span className={styles.cardName} title={profile.name}>
+                            {shortName}
+                          </span>
+                          <span className={styles.cardMeta}>{address}</span>
+                        </button>
+                        {dirs.length > 0 && (
+                          <div className={styles.dirChips}>
+                            {dirs.map((dir) => (
+                              <button
+                                key={dir}
+                                className={styles.dirChip}
+                                onClick={() => handleConnect(profile, dir)}
+                                disabled={!!connecting}
+                                title={`${dir} 에서 열기`}
+                              >
+                                <FolderOpen size={11} />
+                                {dir.split('/').filter(Boolean).pop() ?? dir}
+                              </button>
+                            ))}
+                          </div>
+                        )}
                       </div>
-                    )}
-                  </div>
+                    </ContextMenu.Trigger>
+                    <ContextMenu.Portal>
+                      <ContextMenu.Content className={styles.ctxMenu}>
+                        <ContextMenu.Item
+                          className={styles.ctxItem}
+                          disabled={busy}
+                          onSelect={() => handleConnect(profile)}
+                        >
+                          <Plug size={12} /> 연결
+                        </ContextMenu.Item>
+                        <ContextMenu.Separator className={styles.ctxSeparator} />
+                        <ContextMenu.Item
+                          className={styles.ctxItem}
+                          disabled={busy}
+                          onSelect={() => setEditTarget(profile)}
+                        >
+                          <Pencil size={12} /> 접속 정보 수정
+                        </ContextMenu.Item>
+                        <ContextMenu.Item
+                          className={styles.ctxItem}
+                          onSelect={() => navigator.clipboard?.writeText(address).catch(() => {})}
+                        >
+                          <Copy size={12} /> 접속 주소 복사
+                        </ContextMenu.Item>
+                        <ContextMenu.Separator className={styles.ctxSeparator} />
+                        <ContextMenu.Item
+                          className={`${styles.ctxItem} ${styles.ctxDanger}`}
+                          disabled={busy}
+                          onSelect={() => handleDelete(profile)}
+                        >
+                          <Trash2 size={12} /> 서버 삭제
+                        </ContextMenu.Item>
+                      </ContextMenu.Content>
+                    </ContextMenu.Portal>
+                  </ContextMenu.Root>
                 );
               })}
             </div>
@@ -227,8 +268,7 @@ export default function WelcomeScreen() {
       )}
 
       <button className={styles.addBtn} onClick={() => setShowDialog(true)}>
-        <Plus size={14} />
-        새 서버 추가
+        <Plus size={14} />새 서버 추가
       </button>
 
       <NewConnectionDialog open={showDialog} onClose={() => setShowDialog(false)} />
