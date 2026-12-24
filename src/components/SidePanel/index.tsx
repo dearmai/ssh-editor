@@ -5,7 +5,11 @@ import NewConnectionDialog from '../Dialogs/NewConnectionDialog';
 import FileTreePanel from './FileTreePanel';
 import LocalFileTree from './LocalFileTree';
 import { useLocalWorkspaceStore } from '../../stores/localWorkspaceStore';
-import styles from './SidePanel.module.css';
+import { useColorTheme } from '../../hooks/useColorTheme';
+import { readableOn } from '../../themes';
+import { serverColor } from '../../utils/serverColor';
+import { cn } from '../../styles/ui';
+import styles from './SidePanel.styles';
 
 export default function SidePanel() {
   const localActive = useLocalWorkspaceStore((s) => s.active);
@@ -15,6 +19,10 @@ export default function SidePanel() {
     useConnectionStore();
 
   const conn = activeConnections.find((c) => c.sessionId === selectedSessionId);
+
+  const colorTheme = useColorTheme();
+  const ownColor = serverColor(conn?.profile);
+  const color = ownColor && readableOn(colorTheme, ownColor);
 
   return (
     <div className={styles.panel}>
@@ -26,6 +34,7 @@ export default function SidePanel() {
       {!localActive && <div className={styles.serverHeader}>
         {conn ? (
           <>
+            {color && <span className={styles.colorDot} style={{ background: color }} />}
             <span
               className={styles.serverName}
               title={`${conn.profile.username}@${conn.profile.hostname}`}
@@ -54,7 +63,7 @@ export default function SidePanel() {
                 <Plus size={13} />
               </button>
               <button
-                className={`${styles.iconBtn} ${styles.danger}`}
+                className={cn(styles.iconBtn, styles.danger)}
                 title="연결 해제"
                 onClick={() => { void disconnect(conn.sessionId); }}
               >

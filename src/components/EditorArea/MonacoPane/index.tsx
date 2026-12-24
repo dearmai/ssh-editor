@@ -6,7 +6,7 @@ import { useSettingsStore } from '../../../stores/settingsStore';
 import { defineMonacoThemes, getTheme, monacoThemeName } from '../../../themes';
 import { registerCaddyLanguage } from '../../../utils/caddyLang';
 import { registerTomlLanguage } from '../../../utils/tomlLang';
-import styles from './MonacoPane.module.css';
+import styles from './MonacoPane.styles';
 import { useTextStatsStore } from '../../../stores/textStatsStore';
 import { addStats, textStats, TextStatsIndex } from '../../../utils/textStats';
 import { encodedLengths } from '../../../ipc/commands';

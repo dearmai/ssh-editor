@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { sftpLogChunk, sftpLogSearch } from '../../../ipc/commands';
 import { useEditorStore } from '../../../stores/editorStore';
-import styles from './LogViewer.module.css';
+import styles from './LogViewer.styles';
 
 const MAX_VISIBLE = 512 * 1024;
 

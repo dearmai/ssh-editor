@@ -15,7 +15,8 @@ import { useEditorStore, type EditorGroup } from '../../../stores/editorStore';
 import { useSettingsStore } from '../../../stores/settingsStore';
 import { computeTabLabels } from '../../../utils/tabLabels';
 import { log } from '../../../stores/logStore';
-import styles from './EditorTabs.module.css';
+import { cn } from '../../../styles/ui';
+import styles from './EditorTabs.styles';
 
 export default function EditorTabs({ group, groupCount }: { group: EditorGroup; groupCount: number }) {
   const [ecoNote, setEcoNote] = useState('');
@@ -144,9 +145,12 @@ export default function EditorTabs({ group, groupCount }: { group: EditorGroup; 
             <ContextMenu.Root key={id}>
               <ContextMenu.Trigger asChild>
                 <div
-                  className={`${styles.tab} ${id === group.activeTabId ? styles.active : ''} ${
-                    dropBefore ? styles.dropBefore : ''
-                  } ${dropAfter ? styles.dropAfter : ''}`}
+                  className={cn(
+                    styles.tab,
+                    id === group.activeTabId && styles.active,
+                    dropBefore && styles.dropBefore,
+                    dropAfter && styles.dropAfter,
+                  )}
                   draggable
                   onDragStart={(e) => {
                     // WKWebView 호환: payload는 스토어로 전달하고, 드래그 개시를 위해 setData만 형식적으로 호출
@@ -174,7 +178,7 @@ export default function EditorTabs({ group, groupCount }: { group: EditorGroup; 
                 >
                   {tab.isDirty && <span className={styles.dirty} title="저장되지 않은 변경사항" />}
                   {tab.unloaded && <Leaf size={12} className={styles.eco} aria-label="메모리에서 해제됨" />}
-                  <span className={`${styles.name} ${tab.isPreview ? styles.preview : ''}`}>{tab.fileName}</span>
+                  <span className={cn(styles.name, tab.isPreview && styles.preview)}>{tab.fileName}</span>
                   {labels[id]?.hint && (
                     <span className={styles.dirHint} title={tab.remotePath}>
                       {labels[id].hint}
@@ -196,7 +200,7 @@ export default function EditorTabs({ group, groupCount }: { group: EditorGroup; 
               <ContextMenu.Portal>
                 <ContextMenu.Content className={styles.ctxMenu}>
                   <ContextMenu.Item
-                    className={`${styles.ctxItem} ${tab.isDirty ? '' : styles.ctxDisabled}`}
+                    className={cn(styles.ctxItem, tab.isDirty ? '' : styles.ctxDisabled)}
                     disabled={!tab.isDirty}
                     onSelect={() => saveTab(id).catch(() => {})}
                   >
@@ -210,9 +214,7 @@ export default function EditorTabs({ group, groupCount }: { group: EditorGroup; 
                     <X size={12} /> 닫기
                   </ContextMenu.Item>
                   <ContextMenu.Item
-                    className={`${styles.ctxItem} ${
-                      group.tabIds.length <= 1 ? styles.ctxDisabled : ''
-                    }`}
+                    className={cn(styles.ctxItem, group.tabIds.length <= 1 && styles.ctxDisabled)}
                     disabled={group.tabIds.length <= 1}
                     onSelect={() => closeOtherTabs(group.id, id)}
                   >

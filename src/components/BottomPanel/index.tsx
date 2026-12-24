@@ -5,7 +5,8 @@ import { useTerminalStore } from '../../stores/terminalStore';
 import { useTransferStore } from '../../stores/transferStore';
 import LogPane from './LogPane';
 import TransferPane from './TransferPane';
-import styles from './BottomPanel.module.css';
+import { cn } from '../../styles/ui';
+import styles from './BottomPanel.styles';
 
 /**
  * 하단 패널 — 로그/전송은 항상 여기에 있고, 터미널은 하단 도킹일 때만 탭으로 참여한다.
@@ -53,13 +54,13 @@ export default function BottomPanel() {
       <div className={styles.header}>
         <div className={styles.tabs}>
           <button
-            className={`${styles.tab} ${isLogActive ? styles.active : ''}`}
+            className={cn(styles.tab, isLogActive && styles.active)}
             onClick={() => setSetting('panelTab', 'log')}
           >
             로그
           </button>
           <button
-            className={`${styles.tab} ${isTransferActive ? styles.active : ''}`}
+            className={cn(styles.tab, isTransferActive && styles.active)}
             onClick={() => setSetting('panelTab', 'transfer')}
           >
             전송
@@ -67,7 +68,7 @@ export default function BottomPanel() {
           </button>
           {terminalDocked && (
             <button
-              className={`${styles.tab} ${isTerminalActive ? styles.active : ''}`}
+              className={cn(styles.tab, isTerminalActive && styles.active)}
               onClick={() => setSetting('panelTab', 'terminal')}
               draggable
               onDragStart={(e) => {

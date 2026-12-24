@@ -2,7 +2,7 @@ import { GripVertical, PanelBottom, PanelRightClose, PanelRightOpen } from 'luci
 import { useSettingsStore } from '../../stores/settingsStore';
 import TerminalGrid from '../BottomPanel/TerminalGrid';
 import TerminalSidebar from '../BottomPanel/TerminalSidebar';
-import styles from './TerminalPanel.module.css';
+import styles from './TerminalPanel.styles';
 
 /**
  * 터미널 전용 패널. App의 그리드 자식으로 한 번만 마운트되고 도킹 위치만 CSS로 바뀌므로

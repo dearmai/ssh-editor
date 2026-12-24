@@ -1,12 +1,15 @@
 import * as Dialog from '@radix-ui/react-dialog';
 import { ChevronDown, Download, Plus, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { useConnectionStore } from '../../stores/connectionStore';
+import { useEffect, useRef, useState } from 'react';
+import { ConnectCancelledError, useConnectionStore } from '../../stores/connectionStore';
 import { useFileTreeStore } from '../../stores/fileTreeStore';
 import type { AuthType, ConnectionProfile, ProxyType, SshConfigHost } from '../../types';
 import { parseProxyJump } from '../../utils/proxyJump';
-import styles from './Dialog.module.css';
+import { serverColor } from '../../utils/serverColor';
+import { cn } from '../../styles/ui';
+import styles from './Dialog.styles';
 import PasswordInput from './PasswordInput';
+import ServerColorPicker from './ServerColorPicker';
 
 interface JumpForm {
   hostname: string;
@@ -67,7 +70,10 @@ export default function NewConnectionDialog({ open, onClose, editProfile }: Prop
     sftpOnly: false,
     separateSessions: false,
     largeFileView: false,
+    color: '',
   });
+  // 접속 실패·중단 후 다시 시도해도 같은 서버가 중복 저장되지 않도록 창을 열 때 한 번만 정한다
+  const draftId = useRef('');
   const [directories, setDirectories] = useState<string[]>([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -85,6 +91,7 @@ export default function NewConnectionDialog({ open, onClose, editProfile }: Prop
   // 다이얼로그가 열릴 때 폼 초기화 — 편집 모드면 프로필 값으로 채움
   useEffect(() => {
     if (!open) return;
+    draftId.current = crypto.randomUUID();
     setError('');
     setShowImport(false);
     if (editProfile) {
@@ -100,6 +107,7 @@ export default function NewConnectionDialog({ open, onClose, editProfile }: Prop
         sftpOnly: !!editProfile.sftpOnly,
         separateSessions: !!editProfile.separateSessions,
         largeFileView: !!editProfile.largeFileView,
+        color: serverColor(editProfile) ?? '',
       });
       setDirectories(editProfile.directories ?? []);
       setJumps(
@@ -130,7 +138,7 @@ export default function NewConnectionDialog({ open, onClose, editProfile }: Prop
       setForm({
         name: '', hostname: '', port: '22', username: '',
         authType: 'agent', password: '', identityFile: '', saveProfile: true, sftpOnly: false,
-        separateSessions: false, largeFileView: false,
+        separateSessions: false, largeFileView: false, color: '',
       });
       setDirectories([]);
       setJumps([]);
@@ -203,7 +211,7 @@ export default function NewConnectionDialog({ open, onClose, editProfile }: Prop
 
     const dirs = directories.map((d) => d.trim()).filter(Boolean);
     const profile: ConnectionProfile = {
-      id: editProfile?.id ?? crypto.randomUUID(),
+      id: editProfile?.id ?? draftId.current,
       name: form.name || `${form.username}@${form.hostname}`,
       hostname: form.hostname.trim(),
       port: parseInt(form.port) || 22,
@@ -218,6 +226,7 @@ export default function NewConnectionDialog({ open, onClose, editProfile }: Prop
       sftpOnly: form.sftpOnly,
       separateSessions: form.separateSessions,
       largeFileView: form.largeFileView,
+      color: form.color || undefined,
     };
 
     try {
@@ -236,7 +245,7 @@ export default function NewConnectionDialog({ open, onClose, editProfile }: Prop
       await loadDir(sessionId, rootPath);
       onClose();
     } catch (e) {
-      setError(String(e));
+      if (!(e instanceof ConnectCancelledError)) setError(String(e));
     } finally {
       setLoading(false);
     }
@@ -306,6 +315,11 @@ export default function NewConnectionDialog({ open, onClose, editProfile }: Prop
               />
             </div>
 
+            <div className={styles.field}>
+              <span className={styles.label}>색상 (선택)</span>
+              <ServerColorPicker value={form.color} onChange={(color) => set('color', color)} />
+            </div>
+
             <div className={styles.row}>
               <div className={styles.field} style={{ flex: 1 }}>
                 <label className={styles.label}>호스트 *</label>
@@ -316,7 +330,7 @@ export default function NewConnectionDialog({ open, onClose, editProfile }: Prop
                   required
                 />
               </div>
-              <div className={styles.field} style={{ width: 80 }}>
+              <div className={styles.field} style={{ width: 'calc(var(--ui-scale) * 80px)' }}>
                 <label className={styles.label}>포트</label>
                 <input
                   type="number"
@@ -427,7 +441,7 @@ export default function NewConnectionDialog({ open, onClose, editProfile }: Prop
                           value={j.username}
                           onChange={(e) => setJump(i, { username: e.target.value })}
                           placeholder="사용자"
-                          style={{ width: 90 }}
+                          style={{ width: 'calc(var(--ui-scale) * 90px)' }}
                         />
                         <input
                           value={j.hostname}
@@ -441,7 +455,7 @@ export default function NewConnectionDialog({ open, onClose, editProfile }: Prop
                           onChange={(e) => setJump(i, { port: e.target.value })}
                           min={1}
                           max={65535}
-                          style={{ width: 64 }}
+                          style={{ width: 'calc(var(--ui-scale) * 64px)' }}
                         />
                         <button
                           type="button"
@@ -498,7 +512,7 @@ export default function NewConnectionDialog({ open, onClose, editProfile }: Prop
                       <button
                         key={t.value}
                         type="button"
-                        className={`${styles.segBtn} ${proxy.type === t.value ? styles.segActive : ''}`}
+                        className={cn(styles.segBtn, proxy.type === t.value && styles.segActive)}
                         onClick={() => setProxyField({ type: t.value })}
                       >
                         {t.label}
@@ -518,7 +532,7 @@ export default function NewConnectionDialog({ open, onClose, editProfile }: Prop
                           placeholder="proxy.example.com"
                         />
                       </div>
-                      <div className={styles.field} style={{ width: 80 }}>
+                      <div className={styles.field} style={{ width: 'calc(var(--ui-scale) * 80px)' }}>
                         <label className={styles.label}>포트</label>
                         <input
                           type="number"

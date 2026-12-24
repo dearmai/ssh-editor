@@ -3,7 +3,7 @@ import { useEditorStore } from '../../stores/editorStore';
 import { useTextStatsStore } from '../../stores/textStatsStore';
 import type { TextStats } from '../../utils/textStats';
 import { fitStatsItems } from '../../utils/textStats';
-import styles from './TextStatsStatus.module.css';
+import styles from './TextStatsStatus.styles';
 
 const describe = (s: TextStats, bytes: number | null = s.bytes) => `${s.characters.toLocaleString()}자 · ${bytes == null ? '—' : bytes.toLocaleString()} bytes · ${s.words.toLocaleString()}단어`;
 

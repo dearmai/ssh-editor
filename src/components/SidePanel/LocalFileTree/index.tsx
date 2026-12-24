@@ -9,7 +9,8 @@ import { useSettingsStore } from '../../../stores/settingsStore';
 import { runLocalCrypto } from '../../../utils/localCrypto';
 import { toastError } from '../../../stores/toastStore';
 import type { FileEntry } from '../../../types';
-import styles from './LocalFileTree.module.css';
+import { cn } from '../../../styles/ui';
+import styles from './LocalFileTree.styles';
 
 function Directory({ path, revision }: { path: string; revision: number }) {
   const [entries, setEntries] = useState<FileEntry[]>([]);
@@ -57,7 +58,7 @@ function Entry({ entry, revision }: { entry: FileEntry; revision: number }) {
     const workspace = useLocalWorkspaceStore.getState();
     if (!workspace.selectedPaths.includes(entry.path)) workspace.select(entry.path);
   };
-  const button = <button className={`${styles.entry} ${selected ? styles.selected : ''}`} onClick={(e) => void onOpen(e)} onContextMenu={onContextMenu} title={entry.path}>
+  const button = <button className={cn(styles.entry, selected && styles.selected)} onClick={(e) => void onOpen(e)} onContextMenu={onContextMenu} title={entry.path}>
     {entry.isDir ? (expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />) : <span className={styles.spacer} />}
     {entry.isDir ? <Folder size={14} /> : <File size={14} />}
     <span>{entry.name}</span>

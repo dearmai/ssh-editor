@@ -6,7 +6,7 @@ import { applyUiFont, effectiveTheme, useSettingsStore } from '../../stores/sett
 import { log } from '../../stores/logStore';
 import { applyColorTheme, getTheme } from '../../themes';
 import PasswordInput from '../Dialogs/PasswordInput';
-import styles from './SealWindow.module.css';
+import styles from './SealWindow.styles';
 
 type Plan = { mode: CryptoMode; files: string[]; skipped: number };
 type Result = { path: string; output: string | null; error: string | null };

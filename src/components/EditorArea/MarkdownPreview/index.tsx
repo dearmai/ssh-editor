@@ -7,7 +7,7 @@ import { toastError } from '../../../stores/toastStore';
 import { log } from '../../../stores/logStore';
 import { createMarkdownLinkOpener } from '../../../utils/markdownLinks';
 import type { EditorTab } from '../../../types';
-import styles from './MarkdownPreview.module.css';
+import styles from './MarkdownPreview.styles';
 
 interface Props {
   tabId: string;

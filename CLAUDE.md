@@ -69,15 +69,20 @@ npm run icons            # icons/icon.svg → icns/ico/png 재생성 (tauri icon
 
 - zustand `persist`(localStorage, key `ssh-editor-settings`). `resolvedTheme`는 런타임 전용이라 `partialize`로 영속 제외.
 - **테마 해석 순서**: 폴더 오버라이드 → 서버 오버라이드 → 전역. 스코프 키: `srv:<profileId>`, `dir:<profileId>:<path>`.
-- 적용: `applyTheme()`가 `<html data-theme="dark|light">` 설정 → `globals.css`의 `:root[data-theme='light']` 변수 오버라이드. Monaco/xterm은 `resolvedTheme`로 테마 prop 전환.
+- 적용: `applyColorTheme()`(`themes/index.ts`)가 `<html>`에 색 변수와 `data-theme`을 넣는다. 첫 렌더 전에는 `main.tsx`가 저장된 테마로 한 번 적용. Monaco/xterm은 `resolvedTheme`로 테마 prop 전환.
+- **대비 보정**: 팔레트 원본 색을 `mk()`가 `ensureContrast()`로 보정(본문 9:1, 보조 7:1, 흐린 글자 5:1, 선택 배경 위 4.5:1). 새 테마는 팔레트만 추가하면 되고 테스트가 전 테마를 검사한다. 터미널은 xterm `minimumContrastRatio: 4.5`.
 - 시작 디렉토리 변경/추가는 `connectionStore.saveActiveDirectories` → 활성 스냅샷 갱신 + `saveProfile` 영속화.
 
 ## 코드 컨벤션
 
 - UI 텍스트·주석·로그는 **한국어**.
-- 스타일은 **CSS Modules** + `globals.css`의 CSS 변수(`--bg-*`, `--text-*`, `--accent`, `--font-*`). 색을 하드코딩하지 말고 변수 사용(테마 전환 위해).
+- 스타일은 **Tailwind v4**. 컴포넌트 옆 `X.styles.ts`에 `defineStyles({ 이름: '클래스…' })`로 모으고, 공용 조각(버튼·메뉴·다이얼로그·상태바)은 `styles/ui.ts`의 `ui`를 쓴다. 조건부 클래스는 `cn(...)`(tailwind-merge, 뒤가 우선).
+- 색은 `globals.css` `@theme`의 토큰만 사용: 배경 `canvas/panel/raised/hover/active`, 글자 `fg/fg-dim/fg-muted`, 선 `line/line-strong`, `accent`(글자·선) / `accent-solid`+`on-accent`(채운 배경), `danger/success/warning/info`. Tailwind 기본 팔레트는 비워 뒀고, 직접 쓴 색은 `tests/themeContrast.test.mjs`가 막는다.
+- 전역 CSS는 반드시 `@layer base` 안에. 레이어 밖 규칙은 유틸리티를 항상 이긴다. preflight는 Monaco·xterm 때문에 쓰지 않는다. Tailwind v4는 Safari 16.4 이상 WebKit이 필요하다.
+- UI 치수는 글자 크기를 따라간다: `--ui-scale`(글자·폭, 13px 기준), `--ui-space`(여백·아이콘·높이). 고정 폭은 `w-[calc(var(--ui-scale)*460px)]`처럼 쓰고, lucide 아이콘의 `size`는 배율 적용 전 값이다.
+- **흐린 글자를 `opacity`로 만들지 말 것**(대비 보정이 무효가 됨) — `text-fg-dim`/`text-fg-muted` 사용. opacity는 비활성·hover 표시 전용.
 - **텍스트 선택**: `#root`는 `user-select: none`(드래그 시 앱 크롬 전체가 네이티브 선택되는 것 방지). 선택 가능해야 하는 영역(에디터·터미널·로그)만 `user-select: text`로 opt-in.
-- 상태바 accent 배경 위 값은 대비 확보 필요 — ping은 반투명 검정 pill(`.pingChip`)로 표시.
+- 상태바는 중립 배경이고 맨 왼쪽 접속 주소(`host`)만 채운 색을 쓴다.
 - 에러: Rust `AppError`가 String으로 Serialize → 프론트는 `catch (e) { String(e) }`.
 
 ## 검증

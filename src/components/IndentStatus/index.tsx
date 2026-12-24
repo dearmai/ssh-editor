@@ -4,7 +4,7 @@ import { useIndent } from '../../hooks/useIndent';
 import { useEditorStore } from '../../stores/editorStore';
 import { useIndentStore } from '../../stores/indentStore';
 import { TAB_SIZES } from '../../utils/indent';
-import styles from './IndentStatus.module.css';
+import styles from './IndentStatus.styles';
 
 /**
  * 상태바의 들여쓰기 표시 + 변경 메뉴.

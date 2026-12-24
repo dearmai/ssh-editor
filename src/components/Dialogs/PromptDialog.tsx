@@ -2,7 +2,7 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { usePromptStore } from '../../stores/promptStore';
 import PasswordInput from './PasswordInput';
-import styles from './Dialog.module.css';
+import styles from './Dialog.styles';
 
 export default function PromptDialog() {
   const current = usePromptStore((s) => s.current);

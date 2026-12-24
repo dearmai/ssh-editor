@@ -1,6 +1,7 @@
 import { Ban, CheckCircle2, Download, Loader2, Trash2, Upload, X, XCircle } from 'lucide-react';
 import { useTransferStore, type Transfer } from '../../../stores/transferStore';
-import styles from './TransferPane.module.css';
+import { cn } from '../../../styles/ui';
+import styles from './TransferPane.styles';
 
 function formatSize(bytes: number): string {
   if (bytes <= 0) return '0 B';
@@ -83,9 +84,7 @@ export default function TransferPane() {
                   </div>
                   <div className={styles.barTrack}>
                     <div
-                      className={`${styles.barFill} ${indeterminate ? styles.indeterminate : ''} ${
-                        t.status === 'error' ? styles.barError : ''
-                      }`}
+                      className={cn(styles.barFill, indeterminate && styles.indeterminate, t.status === 'error' && styles.barError)}
                       style={{ width: indeterminate ? '40%' : `${p}%` }}
                     />
                   </div>

@@ -35,6 +35,7 @@ function setup(choice = '취소', remaining = 0) {
   const message = mock.fn(async () => choice);
   const sshDisconnect = mock.fn(async () => {});
   const sshConnect = mock.fn(async () => 'new-session');
+  const sshCancelConnect = mock.fn(async () => {});
   const createSession = mock.fn(async () => 'term');
   const closeConnectionSessions = mock.fn(async () => {});
   const clearConnection = mock.fn();
@@ -42,7 +43,7 @@ function setup(choice = '취소', remaining = 0) {
     zustand: { create },
     '@tauri-apps/plugin-dialog': { message },
     '../utils/confirmUnsavedChanges': { confirmUnsavedChanges },
-    '../ipc/commands': { sshDisconnect, sshConnect, sshFileAccess: async () => 'sftp' },
+    '../ipc/commands': { sshDisconnect, sshConnect, sshCancelConnect, sshFileAccess: async () => 'sftp' },
     '../utils/proxyJump': { parseProxyJump: () => [] },
     './editorStore': { useEditorStore: { getState: () => editor } },
     './terminalStore': { useTerminalStore: { getState: () => ({ closeConnectionSessions, createSession }) } },
@@ -52,6 +53,7 @@ function setup(choice = '취소', remaining = 0) {
   const exports = {};
   runInNewContext(source, {
     exports,
+    crypto,
     require: (id) => {
       assert.ok(id in dependencies, `Unexpected dependency: ${id}`);
       return dependencies[id];
@@ -64,7 +66,7 @@ function setup(choice = '취소', remaining = 0) {
     })),
     selectedSessionId: 'server-a',
   });
-  return { store, editor, message, sshDisconnect, closeConnectionSessions, clearConnection, createSession };
+  return { store, editor, message, sshDisconnect, closeConnectionSessions, clearConnection, createSession, sshConnect, sshCancelConnect, ConnectCancelledError: exports.ConnectCancelledError };
 }
 
 function assertKept({ store, editor, sshDisconnect, closeConnectionSessions, clearConnection }) {
@@ -143,4 +145,39 @@ test('SFTP 전용 서버 접속은 터미널을 만들지 않는다', async () =
   await ctx.store.getState().connect({ id: 'p', name: 'p', hostname: 'h', port: 22, username: 'u', authType: 'agent', sftpOnly: true });
   assert.equal(ctx.createSession.mock.callCount(), 0);
   assert.equal(ctx.store.getState().selectedSessionId, 'new-session');
+});
+
+const target = { id: 'p1', name: '운영', hostname: 'h', port: 22, username: 'u' };
+
+test('접속을 중단하면 즉시 끝나고, 뒤늦게 열린 세션은 닫는다', async () => {
+  const ctx = setup();
+  let finish;
+  ctx.sshConnect.mock.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+  const result = ctx.store.getState().connect(target);
+  const { connecting } = ctx.store.getState();
+  assert.equal(connecting.address, 'u@h:22');
+  await assert.rejects(ctx.store.getState().connect(target), /접속하는 중/);
+
+  ctx.store.getState().cancelConnect();
+  await assert.rejects(result, (e) => e instanceof ctx.ConnectCancelledError);
+  assert.equal(ctx.sshCancelConnect.mock.calls[0].arguments[0], connecting.id);
+  assert.equal(ctx.sshConnect.mock.calls[0].arguments[1], connecting.id);
+  assert.equal(ctx.store.getState().connecting, null);
+  assert.equal(ctx.store.getState().error, null);
+  assert.equal(ctx.store.getState().activeConnections.length, 2);
+
+  finish('late-session');
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(ctx.sshDisconnect.mock.calls.map((c) => c.arguments[0]), ['late-session']);
+  assert.equal(ctx.createSession.mock.callCount(), 0);
+});
+
+test('접속이 끝나거나 실패하면 접속 중 상태를 비우고 다시 접속할 수 있다', async () => {
+  const ctx = setup();
+  ctx.sshConnect.mock.mockImplementationOnce(async () => { throw new Error('거부'); });
+  await assert.rejects(ctx.store.getState().connect(target), /거부/);
+  assert.equal(ctx.store.getState().connecting, null);
+  assert.equal(await ctx.store.getState().connect(target), 'new-session');
+  assert.equal(ctx.store.getState().connecting, null);
+  assert.equal(ctx.sshDisconnect.mock.callCount(), 0);
 });

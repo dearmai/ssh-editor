@@ -5,6 +5,9 @@ import App from './App';
 import SealWindow from './components/SealWindow';
 import LicenseScreen from './components/License/LicenseScreen';
 import { licenseStatus, takeCryptoRequest, type LicenseStatus } from './ipc/commands';
+import { applyUiFont, effectiveTheme, useSettingsStore } from './stores/settingsStore';
+import { installZoom } from './utils/webviewZoom';
+import { applyColorTheme, getTheme } from './themes';
 import './styles/globals.css';
 import './monaco';
 
@@ -30,7 +33,18 @@ async function checkLicense(): Promise<{ status: LicenseStatus; error?: string }
   }
 }
 
+/** 어떤 화면(라이선스 포함)이든 그리기 전에 저장된 테마·UI 글꼴을 적용한다 */
+function applySavedAppearance() {
+  const s = useSettingsStore.getState();
+  const resolved = effectiveTheme(s);
+  s.setResolvedTheme(resolved);
+  applyColorTheme(getTheme(resolved === 'dark' ? s.darkTheme : s.lightTheme, resolved));
+  applyUiFont(s);
+}
+
 void (async () => {
+  applySavedAppearance();
+  installZoom();
   const root = ReactDOM.createRoot(document.getElementById('root')!);
   const license = await checkLicense();
   if (!license.status.valid) {

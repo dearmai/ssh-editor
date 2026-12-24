@@ -26,6 +26,7 @@ import PathOpenDialog, { type PathOpenTarget } from './components/Dialogs/PathOp
 import ConfirmDialog from './components/Dialogs/ConfirmDialog';
 import Toasts from './components/Toasts';
 import PromptDialog from './components/Dialogs/PromptDialog';
+import ConnectingDialog from './components/Dialogs/ConnectingDialog';
 import ReconnectDialog from './components/Dialogs/ReconnectDialog';
 import ExternalChangeDialog from './components/Dialogs/ExternalChangeDialog';
 import ThemePicker from './components/ThemePicker';
@@ -47,11 +48,16 @@ import {
   type TerminalPosition,
 } from './stores/settingsStore';
 import { applyColorTheme, getTheme } from './themes';
+import { textOn } from './themes/contrast';
+import { serverColor } from './utils/serverColor';
 import { log } from './stores/logStore';
 import { useLocalWorkspaceStore } from './stores/localWorkspaceStore';
 import { toastError } from './stores/toastStore';
 import type { PingInfo } from './types';
-import styles from './App.module.css';
+import { changeZoom } from './utils/webviewZoom';
+import { zoomFactor } from './utils/zoom';
+import { cn } from './styles/ui';
+import styles from './App.styles';
 import TextStatsStatus from './components/TextStatsStatus';
 import EncodingStatus from './components/EncodingStatus';
 
@@ -166,6 +172,7 @@ export default function App() {
   const conn = activeConnections.find((c) => c.sessionId === selectedSessionId);
   const localActive = useLocalWorkspaceStore((s) => s.active);
   const localRoot = useLocalWorkspaceStore((s) => s.root);
+  const hostColor = serverColor(conn?.profile);
   const profileId = localActive ? undefined : conn?.profile.id;
   const folderPath = localActive ? localRoot ?? undefined : selectedSessionId ? rootPaths.get(selectedSessionId) : undefined;
   const profileName = localActive ? localRoot : conn?.profile.name;
@@ -404,9 +411,7 @@ export default function App() {
     <div className={styles.app}>
       <div
         ref={mainRef}
-        className={`${styles.main} ${
-          terminalPosition === 'right' ? styles.layoutRight : styles.layoutBottom
-        }`}
+        className={styles.main}
         style={
           {
             '--side-w': sidebarVisible ? `${sidebarWidth}px` : '0px',
@@ -421,7 +426,7 @@ export default function App() {
           <SidePanel />
         </div>
         <div
-          className={`${styles.gutter} ${styles.gutterSide}`}
+          className={styles.gutterSide}
           onPointerDown={(e) => startResize(e, 'side')}
           title="탐색기 폭 조절"
         />
@@ -429,7 +434,7 @@ export default function App() {
           <EditorArea />
         </div>
         <div
-          className={`${styles.gutter} ${styles.gutterPanel}`}
+          className={styles.gutterPanel}
           onPointerDown={(e) => startResize(e, 'panel')}
           title="패널 크기 조절"
         />
@@ -437,12 +442,12 @@ export default function App() {
           <BottomPanel />
         </div>
         <div
-          className={`${styles.gutter} ${styles.gutterTerm}`}
+          className={styles.gutterTerm}
           onPointerDown={(e) => startResize(e, 'term')}
           title="터미널 패널 폭 조절"
         />
         {/* 터미널 본체 — 하단(패널 영역에 겹침)·우측(전용 열) 어디서도 같은 DOM 노드 */}
-        <div className={styles.areaTerm} style={{ display: terminalVisible ? 'block' : 'none' }}>
+        <div className={terminalPosition === 'right' ? styles.areaTermRight : styles.areaTermBottom} style={{ display: terminalVisible ? 'block' : 'none' }}>
           <TerminalPanel visible={terminalVisible} />
         </div>
         {draggingPanel && (
@@ -452,7 +457,10 @@ export default function App() {
 
       <div className={styles.statusBar}>
         <div className={styles.statusBarContent}>
-          <span className={styles.statusItem}>
+          <span
+            className={styles.host}
+            style={hostColor ? { background: hostColor, color: textOn(hostColor) } : undefined}
+          >
             {conn
               ? `${conn.profile.username}@${conn.profile.hostname}`
               : 'SSH Editor'}
@@ -470,19 +478,20 @@ export default function App() {
           <TextStatsStatus />
 
           <div className={styles.statusRight}>
+            <ZoomStatus />
             <EncodingStatus />
             <WordWrapStatus />
             <IndentStatus />
             <LanguageStatus />
             <button
-              className={`${styles.statusBtn} ${sidebarVisible ? styles.active : ''}`}
+              className={cn(styles.statusBtn, sidebarVisible && styles.active)}
               onClick={() => setSetting('sidebarVisible', !sidebarVisible)}
               title={sidebarVisible ? '좌측 탐색기 닫기' : '좌측 탐색기 열기'}
             >
               {sidebarVisible ? <PanelLeftClose size={13} /> : <PanelLeftOpen size={13} />}
             </button>
             <button
-              className={`${styles.statusBtn} ${rightOpen ? styles.active : ''}`}
+              className={cn(styles.statusBtn, rightOpen && styles.active)}
               onClick={() => setSetting('terminalPosition', rightOpen ? 'bottom' : 'right')}
               title={rightOpen ? '우측 터미널 사이드바 닫기' : '우측 터미널 사이드바 열기'}
             >
@@ -509,6 +518,7 @@ export default function App() {
       <ConfirmDialog />
       <Toasts />
       <PromptDialog />
+      <ConnectingDialog />
       <ReconnectDialog />
       <ExternalChangeDialog />
     </div>
@@ -527,9 +537,7 @@ function DockZones({
 
   const zone = (pos: TerminalPosition, cls: string, label: string) => (
     <div
-      className={`${styles.dockZone} ${cls} ${hover === pos ? styles.dockHover : ''} ${
-        current === pos ? styles.dockCurrent : ''
-      }`}
+      className={cn(styles.dockZone, cls, current === pos && styles.dockCurrent, hover === pos && styles.dockHover)}
       onDragEnter={(e) => {
         e.preventDefault();
         setHover(pos);
@@ -571,12 +579,27 @@ function WordWrapStatus() {
   const on = !!activeTab.wordWrap;
   return (
     <button
-      className={`${styles.statusBtn} ${on ? styles.active : ''}`}
+      className={cn(styles.statusBtn, on && styles.active)}
       onClick={() => toggleWordWrap(activeTab.id)}
       title={`자동 줄바꿈 ${on ? '켜짐' : '꺼짐'} (⌥Z)`}
     >
       <WrapText size={12} />
       줄바꿈 {on ? '켬' : '끔'}
+    </button>
+  );
+}
+
+/** 배율이 100%가 아닐 때만 표시. 클릭하면 100%로 되돌린다 */
+function ZoomStatus() {
+  const level = useSettingsStore((s) => s.zoomLevel);
+  if (!level) return null;
+  return (
+    <button
+      className={styles.statusBtn}
+      onClick={() => changeZoom('reset')}
+      title="화면 배율 — 클릭하면 100%로 되돌리기"
+    >
+      {Math.round(zoomFactor(level) * 100)}%
     </button>
   );
 }
@@ -650,16 +673,16 @@ function ServerStatus({ sessionId }: { sessionId: string }) {
   const pad = (n: number) => String(n).padStart(2, '0');
   const clock = `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
   const pingColor =
-    info.pingMs < 80 ? '#57e0c3' : info.pingMs < 200 ? '#f0e090' : '#ff9d85';
+    info.pingMs < 80 ? styles.pingGood : info.pingMs < 200 ? styles.pingFair : styles.pingBad;
 
   return (
     <>
       <span className={styles.statusItem} title="서버 시간">
-        <Clock size={11} style={{ verticalAlign: '-1px', marginRight: 4 }} />
+        <Clock size={11} />
         {clock}
       </span>
-      <span className={styles.pingChip} style={{ color: pingColor }} title="왕복 지연 (ping)">
-        <Activity size={11} style={{ verticalAlign: '-1px', marginRight: 4 }} />
+      <span className={cn(styles.statusItem, pingColor)} title="왕복 지연 (ping)">
+        <Activity size={11} />
         {info.pingMs}ms
       </span>
     </>

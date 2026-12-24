@@ -1,86 +1,168 @@
+@layer theme, base, components, utilities;
+/* Tailwind 의 preflight 는 쓰지 않는다 — Monaco·xterm·인라인 아이콘에 영향을 주므로 아래 base 로 대신한다.
+   레이어 밖 규칙은 유틸리티보다 항상 우선하므로 전역 규칙은 반드시 base 레이어에 둘 것. */
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities);
 @import './fonts.css';
 
+/* 색상 값은 themes/index.ts 가 대비를 보정해 :root 에 넣는다. 여기는 스크립트 실행 전 첫 화면용 최소값만 둔다. */
 :root {
   --bg-primary: #1e1e1e;
-  --bg-secondary: #252526;
-  --bg-tertiary: #2d2d30;
-  --bg-hover: #2a2d2e;
-  --bg-active: #37373d;
-  --text-primary: #cccccc;
-  --text-secondary: #858585;
-  --text-muted: #6a6a6a;
-  --border: #3c3c3c;
-  --accent: #007acc;
-  --accent-hover: #1a8ad4;
-  --activity-bar-bg: #333333;
-  --activity-bar-fg: #858585;
-  --activity-bar-active: #ffffff;
-  --tab-active-bg: #1e1e1e;
-  --tab-inactive-bg: #2d2d30;
-  --tab-active-border: #007acc;
-  --dirty-dot: #e8a54b;
-  --error: #f48771;
-  --status-bar-bg: #007acc;
-  --status-bar-fg: #ffffff;
-  --scrollbar-bg: transparent;
-  --scrollbar-thumb: #424242;
+  --text-primary: #e4e4e4;
   --font-mono: 'D2Coding', 'SF Mono', 'Fira Code', 'Cascadia Code', Menlo, monospace;
   --font-ui: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Segoe UI',
     system-ui, sans-serif;
-  --font-size-base: 13px;
+  --font-size-base: 16px;
+  --ui-scale: 1.2308; /* 글자 배율 (13px 기준) — settingsStore.applyUiFont 가 갱신 */
+  --ui-space: 1.1154; /* 여백·아이콘 배율 */
   --line-height-ui: 1.1;
 }
 
-/* ── Light 테마 ─────────────────────────────── */
-:root[data-theme='light'] {
-  --error: #b42318;
-  --bg-primary: #ffffff;
-  --bg-secondary: #f3f3f3;
-  --bg-tertiary: #ececec;
-  --bg-hover: #e8e8e8;
-  --bg-active: #dcdcdc;
-  --text-primary: #1f1f1f;
-  --text-secondary: #5a5a5a;
-  --text-muted: #8a8a8a;
-  --border: #d4d4d4;
-  --accent: #0066b8;
-  --accent-hover: #1a7ad4;
-  --activity-bar-bg: #2c2c2c;
-  --activity-bar-fg: #cccccc;
-  --activity-bar-active: #ffffff;
-  --tab-active-bg: #ffffff;
-  --tab-inactive-bg: #ececec;
-  --tab-active-border: #0066b8;
-  --dirty-dot: #c08a2b;
-  --status-bar-bg: #0066b8;
-  --status-bar-fg: #ffffff;
-  --scrollbar-thumb: #c4c4c4;
+/* ── 디자인 토큰 → Tailwind 유틸리티 ─────────────────────────────── */
+@theme inline {
+  /* 기본 팔레트를 비워 테마 변수 밖의 색(bg-red-500 등)을 쓰지 못하게 한다 */
+  --color-*: initial;
+  --color-canvas: var(--bg-primary);
+  --color-panel: var(--bg-secondary);
+  --color-raised: var(--bg-tertiary);
+  --color-hover: var(--bg-hover);
+  --color-active: var(--bg-active);
+  --color-fg: var(--text-primary);
+  --color-fg-dim: var(--text-secondary);
+  --color-fg-muted: var(--text-muted);
+  --color-line: var(--border);
+  --color-line-strong: var(--border-strong);
+  --color-accent: var(--accent);
+  --color-accent-solid: var(--accent-solid);
+  --color-accent-solid-hover: var(--accent-solid-hover);
+  --color-on-accent: var(--on-accent);
+  --color-host: var(--host);
+  --color-on-host: var(--on-host);
+  --color-danger: var(--danger);
+  --color-danger-solid: var(--danger-solid);
+  --color-on-danger: #ffffff;
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-info: var(--info);
+  --color-dirty: var(--dirty-dot);
+  --color-scrim: rgb(0 0 0 / 0.6);
+
+  --font-ui: var(--font-ui);
+  --font-mono: var(--font-mono);
+
+  /* 글자 크기는 환경설정의 UI 글꼴 크기를 따른다 (최소 11px) */
+  --text-*: initial;
+  --text-2xs: max(11px, calc(var(--ui-scale) * 11px));
+  --text-xs: max(11px, calc(var(--ui-scale) * 12px));
+  --text-sm: var(--font-size-base);
+  --text-base: calc(var(--ui-scale) * 14px);
+  --text-lg: calc(var(--ui-scale) * 17px);
+  --text-xl: calc(var(--ui-scale) * 22px);
+
+  /* 여백·높이는 글자 크기를 따라 함께 커진다. 폭은 w-[calc(var(--ui-scale)*Npx)] 로 지정 */
+  --spacing: calc(var(--ui-space) * 4px);
+  --spacing-bar: calc(var(--ui-space) * 35px); /* 탭 바·패널 머리글 높이 (EditorArea 의 TAB_BAR_H 와 같게) */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
 }
 
-*, *::before, *::after {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
+@theme {
+  --animate-fade: fade 0.12s ease;
+  --animate-pop: pop 0.15s ease;
+  --animate-slide: slide 1.2s ease-in-out infinite;
+
+  @keyframes fade {
+    from { opacity: 0; }
+  }
+  @keyframes pop {
+    from { opacity: 0; transform: translateY(6px); }
+  }
+  @keyframes slide {
+    50% { margin-left: 60%; }
+  }
 }
 
-html, body, #root {
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  background: var(--bg-primary);
-  color: var(--text-primary);
-  font-family: var(--font-ui);
-  font-size: var(--font-size-base);
-  line-height: var(--line-height-ui);
-  -webkit-font-smoothing: antialiased;
+@layer base {
+  *, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  html, body, #root {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-base);
+    line-height: var(--line-height-ui);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* 드래그 시 앱 크롬 전체가 네이티브로 선택되는 것 방지.
+     텍스트 선택은 필요한 영역(에디터·터미널·로그)에서만 opt-in. */
+  #root {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  button {
+    font-family: inherit;
+    font-size: inherit;
+    line-height: inherit;
+    cursor: pointer;
+    border: none;
+    background: none;
+    color: inherit;
+  }
+
+  input, textarea, select {
+    font-family: inherit;
+    font-size: inherit;
+    color: inherit;
+    background: var(--bg-primary);
+    border: 1px solid var(--border-strong);
+    border-radius: 5px;
+    padding: 5px 8px;
+    outline: none;
+  }
+  input:focus, textarea:focus, select:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+  input::placeholder, textarea::placeholder {
+    color: var(--text-muted);
+    opacity: 1;
+  }
+  input[type='checkbox'], input[type='radio'], input[type='range'] {
+    accent-color: var(--accent-solid);
+    padding: 0;
+  }
+
+  /* 아이콘은 px 로 지정하므로 글자 크기에 맞춰 확대 */
+  .lucide {
+    zoom: var(--ui-space);
+    flex-shrink: 0;
+  }
+
+  /* 키보드 포커스 표시 */
+  :where(button, a, summary, [tabindex], input[type='checkbox'], input[type='radio']):focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      transition-duration: 0.01ms !important;
+    }
+  }
 }
 
-/* 드래그 시 앱 크롬 전체가 네이티브로 선택되는 것 방지.
-   텍스트 선택은 필요한 영역(에디터·터미널·로그)에서만 opt-in. */
-#root {
-  user-select: none;
-  -webkit-user-select: none;
-}
+/* ── 외부 위젯 보정 (라이브러리 CSS 가 레이어 밖이라 여기도 레이어 밖에 둔다) ── */
 .monaco-editor,
 .monaco-editor .view-lines,
 .xterm .xterm-screen,
@@ -89,7 +171,6 @@ html, body, #root {
   -webkit-user-select: text;
 }
 
-/* allotment 전역 오버라이드 */
 .allotment-module_splitView__L-yRc {
   height: 100%;
 }
@@ -105,39 +186,19 @@ html, body, #root {
 }
 
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 10px;
+  height: 10px;
 }
-::-webkit-scrollbar-track {
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: var(--scrollbar-thumb);
-  border-radius: 4px;
+  background: var(--border-strong);
+  background-clip: padding-box;
+  border: 2px solid transparent;
+  border-radius: 5px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #555;
-}
-
-button {
-  font-family: inherit;
-  font-size: inherit;
-  cursor: pointer;
-  border: none;
-  background: none;
-  color: inherit;
-}
-
-input, textarea {
-  font-family: inherit;
-  font-size: inherit;
-  color: inherit;
-  background: var(--bg-tertiary);
-  border: 1px solid var(--border);
-  border-radius: 2px;
-  padding: 4px 8px;
-  outline: none;
-}
-input:focus, textarea:focus {
-  border-color: var(--accent);
+  background-color: var(--text-muted);
 }

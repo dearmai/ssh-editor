@@ -1,10 +1,11 @@
 import type { ITheme } from '@xterm/xterm';
+import { contrast, ensureContrast, textOn } from './contrast.ts';
 
 export interface ColorTheme {
   id: string;
   name: string;
   type: 'dark' | 'light';
-  /** CSS 변수 맵 */
+  /** CSS 변수 맵 (Tailwind 토큰은 globals.css 의 @theme 이 이 변수를 참조) */
   vars: Record<string, string>;
   /** Monaco 테마 정의 */
   monaco: {
@@ -61,6 +62,22 @@ interface Palette {
 const noHash = (c: string) => c.replace('#', '');
 
 function mk(id: string, name: string, type: 'dark' | 'light', p: Palette): ColorTheme {
+  // 원본 팔레트는 글자 대비가 낮은 경우가 많아, 색조는 유지하고 밝기만 최소한으로 보정한다.
+  const base = [p.bg, p.bgAlt, p.bgAlt2, p.hover];
+  const surfaces = [...base, p.active];
+  // 선택(active) 배경에서는 최소 기준(4.5)만, 나머지 배경에서는 단계별 기준을 지킨다
+  const text = (color: string, ratio: number) =>
+    ensureContrast(ensureContrast(color, base, ratio), surfaces, 4.5);
+  const signal = (color: string) => ensureContrast(color, surfaces, 5.5);
+  const syntax = (color: string) => noHash(ensureContrast(color, [p.bg, p.hover], 4.5));
+
+  const fg = text(p.fg, 9);
+  const fgDim = text(p.fgDim, 7);
+  const fgMuted = text(p.fgMuted, 5);
+  const onAccent = textOn(p.accent);
+  const line = ensureContrast(p.border, [p.bg, p.bgAlt, p.bgAlt2], 1.4);
+  const lineStrong = ensureContrast(p.border, [p.bg, p.bgAlt, p.bgAlt2], 3);
+
   return {
     id,
     name,
@@ -71,59 +88,61 @@ function mk(id: string, name: string, type: 'dark' | 'light', p: Palette): Color
       '--bg-tertiary': p.bgAlt2,
       '--bg-hover': p.hover,
       '--bg-active': p.active,
-      '--text-primary': p.fg,
-      '--text-secondary': p.fgDim,
-      '--text-muted': p.fgMuted,
-      '--border': p.border,
-      '--accent': p.accent,
-      '--accent-hover': p.accentHover,
-      '--activity-bar-bg': p.bgAlt2,
-      '--activity-bar-fg': p.fgMuted,
-      '--activity-bar-active': p.fg,
-      '--tab-active-bg': p.bg,
-      '--tab-inactive-bg': p.bgAlt2,
-      '--tab-active-border': p.accent,
-      '--dirty-dot': p.dirty,
-      '--status-bar-bg': p.statusBg,
-      '--status-bar-fg': p.statusFg,
-      '--scrollbar-thumb': p.active,
+      '--text-primary': fg,
+      '--text-secondary': fgDim,
+      '--text-muted': fgMuted,
+      '--border': line,
+      '--border-strong': lineStrong,
+      // --accent 는 글자·선·포커스용, --accent-solid 는 채운 배경용
+      '--accent': ensureContrast(p.accent, surfaces, 4.5),
+      '--accent-solid': p.accent,
+      '--accent-solid-hover': ensureContrast(p.accentHover, [onAccent], 4.5),
+      '--on-accent': onAccent,
+      '--host': p.statusBg,
+      '--on-host': contrast(p.statusFg, p.statusBg) >= 4.5 ? p.statusFg : textOn(p.statusBg),
+      '--danger': signal(type === 'dark' ? p.brightRed : p.red),
+      '--danger-solid': ensureContrast(p.red, ['#ffffff'], 4.5),
+      '--success': signal(p.green),
+      '--warning': signal(p.dirty),
+      '--info': signal(p.blue),
+      '--dirty-dot': ensureContrast(p.dirty, surfaces, 3),
     },
     monaco: {
       base: type === 'dark' ? 'vs-dark' : 'vs',
       colors: {
         'editor.background': p.bg,
-        'editor.foreground': p.fg,
-        'editorLineNumber.foreground': p.fgMuted,
-        'editorLineNumber.activeForeground': p.fgDim,
+        'editor.foreground': fg,
+        'editorLineNumber.foreground': fgMuted,
+        'editorLineNumber.activeForeground': fgDim,
         'editorCursor.foreground': p.accent,
         'editor.selectionBackground': p.selection,
         'editor.lineHighlightBackground': p.hover,
         'editorWidget.background': p.bgAlt,
-        'editorWidget.border': p.border,
-        'editorIndentGuide.background': p.border,
+        'editorWidget.border': lineStrong,
+        'editorIndentGuide.background': line,
         'editorGutter.background': p.bg,
         'minimap.background': p.bg,
         'scrollbarSlider.background': `${p.active}88`,
       },
       rules: [
-        { token: '', foreground: noHash(p.fg) },
-        { token: 'comment', foreground: noHash(p.comment), fontStyle: 'italic' },
-        { token: 'keyword', foreground: noHash(p.keyword) },
-        { token: 'keyword.control', foreground: noHash(p.keyword) },
-        { token: 'string', foreground: noHash(p.str) },
-        { token: 'number', foreground: noHash(p.num) },
-        { token: 'type', foreground: noHash(p.type) },
-        { token: 'type.identifier', foreground: noHash(p.type) },
-        { token: 'function', foreground: noHash(p.func) },
-        { token: 'variable', foreground: noHash(p.fg) },
-        { token: 'tag', foreground: noHash(p.keyword) },
-        { token: 'attribute.name', foreground: noHash(p.func) },
-        { token: 'delimiter', foreground: noHash(p.fgDim) },
+        { token: '', foreground: noHash(fg) },
+        { token: 'comment', foreground: syntax(p.comment), fontStyle: 'italic' },
+        { token: 'keyword', foreground: syntax(p.keyword) },
+        { token: 'keyword.control', foreground: syntax(p.keyword) },
+        { token: 'string', foreground: syntax(p.str) },
+        { token: 'number', foreground: syntax(p.num) },
+        { token: 'type', foreground: syntax(p.type) },
+        { token: 'type.identifier', foreground: syntax(p.type) },
+        { token: 'function', foreground: syntax(p.func) },
+        { token: 'variable', foreground: noHash(fg) },
+        { token: 'tag', foreground: syntax(p.keyword) },
+        { token: 'attribute.name', foreground: syntax(p.func) },
+        { token: 'delimiter', foreground: noHash(fgDim) },
       ],
     },
     terminal: {
       background: p.bg,
-      foreground: p.fg,
+      foreground: fg,
       cursor: p.accent,
       cursorAccent: p.bg,
       selectionBackground: p.selection,
@@ -266,6 +285,24 @@ export function applyColorTheme(t: ColorTheme) {
   const root = document.documentElement;
   for (const [k, v] of Object.entries(t.vars)) root.style.setProperty(k, v);
   root.setAttribute('data-theme', t.type);
+}
+
+const readableCache = new Map<string, string>();
+/** 파일 아이콘처럼 테마와 무관하게 정해진 색을 현재 테마 배경에서 구분되도록(3:1) 보정 */
+export function readableOn(t: ColorTheme, color: string): string {
+  if (!/^#[0-9a-f]{6}$/i.test(color)) return color;
+  const key = `${t.id}:${color}`;
+  let out = readableCache.get(key);
+  if (!out) {
+    const v = t.vars;
+    out = ensureContrast(
+      color,
+      [v['--bg-primary'], v['--bg-secondary'], v['--bg-tertiary'], v['--bg-hover'], v['--bg-active']],
+      3
+    );
+    readableCache.set(key, out);
+  }
+  return out;
 }
 
 /** Monaco 테마 이름 (커스텀은 sshe-<id>) */

@@ -5,8 +5,9 @@ import { localListDir, pathHome, sftpListDir } from '../../ipc/commands';
 import { useEditorStore } from '../../stores/editorStore';
 import { completionQuery, matchingEntries, resolveInputPath } from '../../utils/pathCompletion';
 import type { FileEntry } from '../../types';
-import styles from './Dialog.module.css';
-import pathStyles from './PathOpenDialog.module.css';
+import { cn } from '../../styles/ui';
+import styles from './Dialog.styles';
+import pathStyles from './PathOpenDialog.styles';
 
 export interface PathOpenTarget { connectionId: string; basePath: string; label: string }
 
@@ -102,7 +103,7 @@ export default function PathOpenDialog({ target, onClose }: { target: PathOpenTa
   return <Dialog.Root open onOpenChange={(next) => { if (!next) onClose(); }}>
     <Dialog.Portal>
       <Dialog.Overlay className={styles.overlay} />
-      <Dialog.Content className={`${styles.content} ${pathStyles.content}`} onOpenAutoFocus={(e) => { e.preventDefault(); input.current?.focus(); }}>
+      <Dialog.Content className={cn(styles.content, pathStyles.content)} onOpenAutoFocus={(e) => { e.preventDefault(); input.current?.focus(); }}>
         <div className={styles.header}><Dialog.Title className={styles.title}>경로로 파일 열기</Dialog.Title></div>
         <div className={styles.form}>
           <Dialog.Description className={styles.hint}>{target.label} · 절대 경로, 상대 경로, ~/ 지원</Dialog.Description>
@@ -122,7 +123,7 @@ export default function PathOpenDialog({ target, onClose }: { target: PathOpenTa
             }} />
           <div className={pathStyles.list} role="listbox" id="path-completions" aria-label="경로 자동완성" aria-busy={loading}>
             {entries.map((entry, index) => <div key={entry.path} id={`path-option-${index}`} role="option" aria-selected={index === selected}
-              className={`${pathStyles.option} ${index === selected ? pathStyles.selected : ''}`}
+              className={cn(pathStyles.option, index === selected && pathStyles.selected)}
               onMouseDown={(e) => e.preventDefault()} onClick={() => { if (!opening) void open(entry); }}>
               {entry.isDir ? <Folder size={15} /> : <File size={15} />}<span>{entry.name}{entry.isDir ? '/' : ''}</span>
             </div>)}

@@ -16,7 +16,8 @@ import {
   useTerminalStore,
   type TermDropSide,
 } from '../../../stores/terminalStore';
-import styles from './TerminalSidebar.module.css';
+import { cn } from '../../../styles/ui';
+import styles from './TerminalSidebar.styles';
 
 /**
  * VSCode식 터미널 탭 사이드바 (우측). 분할 그룹별로 묶어 세로 목록으로 관리.
@@ -100,7 +101,7 @@ export default function TerminalSidebar({
   const handleClose = (id: string) => { void requestCloseSession(id); };
 
   return (
-    <div className={`${styles.sidebar} ${iconOnly ? styles.iconRail : ''}`}>
+    <div className={cn(styles.sidebar, iconOnly && styles.iconRail)}>
       <div className={styles.head}>
         {!iconOnly && <span className={styles.headTitle}>{compact ? '목록' : '터미널'}</span>}
         <div className={styles.headActions}>
@@ -157,9 +158,7 @@ export default function TerminalSidebar({
           return (
             <div
               key={group.id}
-              className={`${styles.group} ${split ? styles.splitGroup : ''} ${
-                isActiveGroup ? styles.activeGroup : ''
-              }`}
+              className={cn(styles.group, split && styles.splitGroup, isActiveGroup && styles.activeGroup)}
             >
               {ids.map((id) => {
                 const focused = id === activeSessionId;
@@ -169,9 +168,13 @@ export default function TerminalSidebar({
                 return (
                   <div
                     key={id}
-                    className={`${styles.row} ${split ? styles.rowGrouped : ''} ${
-                      focused ? styles.focused : ''
-                    } ${dropBefore ? styles.dropBefore : ''} ${dropAfter ? styles.dropAfter : ''}`}
+                    className={cn(
+                      styles.row,
+                      split && styles.rowGrouped,
+                      focused && styles.focused,
+                      dropBefore && styles.dropBefore,
+                      dropAfter && styles.dropAfter,
+                    )}
                     draggable={!editing}
                     onDragStart={(e) => {
                       // WKWebView 호환: payload는 스토어로, setData는 드래그 개시용

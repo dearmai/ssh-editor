@@ -4,6 +4,15 @@ import { DEFAULT_INDENT, DEFAULT_INDENT_BY_EXT, indentKeyFor, type IndentRule } 
 import type { LogLevel } from './logStore';
 
 export const DEFAULT_LINE_HEIGHT = 1.1;
+export const DEFAULT_UI_FONT_SIZE = 16;
+export const MAX_UI_FONT_SIZE = 40;
+
+/** 화면 치수(px)를 설계할 때 기준으로 삼은 UI 글꼴 크기 */
+const DESIGN_FONT_SIZE = 13;
+/** 글자에 맞춰 넓히는 폭의 배율 */
+const uiScale = (fontSize: number) => fontSize / DESIGN_FONT_SIZE;
+/** 여백·아이콘·줄 높이 배율 — 글자 증가분의 절반만 키워 작업 공간을 덜 차지하게 한다 */
+export const uiSpaceScale = (fontSize: number) => 1 + (uiScale(fontSize) - 1) / 2;
 
 export const DEFAULT_UI_FONT =
   "'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif";
@@ -27,6 +36,8 @@ export type TerminalPosition = 'bottom' | 'right';
 export type PanelTab = 'log' | 'transfer' | 'terminal';
 
 export interface Settings {
+  /** 화면 확대/축소 단계 (0 = 100%, 한 단계 1.2배) */
+  zoomLevel: number;
   /** 기본 UI 폰트 (sans-serif) */
   uiFontFamily: string;
   uiFontSize: number;
@@ -104,8 +115,9 @@ interface SettingsStore extends Settings {
 }
 
 const DEFAULTS: Settings = {
+  zoomLevel: 0,
   uiFontFamily: DEFAULT_UI_FONT,
-  uiFontSize: 13,
+  uiFontSize: DEFAULT_UI_FONT_SIZE,
   uiLineHeight: DEFAULT_LINE_HEIGHT,
   editorFontFamily: DEFAULT_MONO_FONT,
   editorFontSize: 14,
@@ -124,7 +136,7 @@ const DEFAULTS: Settings = {
   terminalPosition: 'bottom',
   sidebarVisible: true,
   panelTab: 'log',
-  sidebarWidth: 240,
+  sidebarWidth: 280,
   panelHeight: 220,
   terminalWidth: 420,
   terminalListCollapsed: false,
@@ -171,12 +183,12 @@ export const useSettingsStore = create<SettingsStore>()(
     }),
     {
       name: 'ssh-editor-settings',
-      version: 3,
+      version: 5,
       // v0 저장본에는 terminalPosition(및 구 panelPosition/panelWidth)이 남아 있어
       // 새 창이 우측 도킹으로 복원되므로 제거한다.
       // v1 → v2: 폰트를 번들 Pretendard/D2Coding으로 교체. 사용자가 직접 바꾼 값은
       // 존중하고, 예전 기본값 그대로인 항목만 새 기본값으로 올린다.
-      migrate: (persisted) => {
+      migrate: (persisted, version) => {
         const st = { ...(persisted as Record<string, unknown>) };
         delete st.terminalPosition;
         delete st.panelPosition;
@@ -192,6 +204,17 @@ export const useSettingsStore = create<SettingsStore>()(
         }
         // v2 → v3: 로컬 일반 파일 한도 기본값 10MB → 50MB (직접 바꾼 값은 유지)
         if (st.localNormalMB === 10) st.localNormalMB = 50;
+        // v3 이하 → v5: UI 글자를 약 1.25배로. 직접 바꾼 크기도 같은 비율로 키운다
+        if (version < 4) {
+          if (typeof st.uiFontSize === 'number') {
+            st.uiFontSize = Math.min(MAX_UI_FONT_SIZE, Math.round(st.uiFontSize * 1.25));
+          }
+          if (st.sidebarWidth === 240) st.sidebarWidth = 280;
+        } else if (version === 4) {
+          // v4(개발 중 1.5배 판)의 기본값만 되돌리고 직접 바꾼 값은 유지
+          if (st.uiFontSize === 19.5) st.uiFontSize = DEFAULT_UI_FONT_SIZE;
+          if (st.sidebarWidth === 320) st.sidebarWidth = 280;
+        }
         return st as unknown as Settings;
       },
       // resolvedTheme·draggingPanel은 런타임 값, terminalPosition은 새 창에서 항상
@@ -259,6 +282,8 @@ export function applyUiFont(settings: Pick<Settings, 'uiFontFamily' | 'uiFontSiz
   const root = document.documentElement;
   root.style.setProperty('--font-ui', settings.uiFontFamily);
   root.style.setProperty('--font-size-base', `${settings.uiFontSize}px`);
+  root.style.setProperty('--ui-scale', String(uiScale(settings.uiFontSize)));
+  root.style.setProperty('--ui-space', String(uiSpaceScale(settings.uiFontSize)));
   root.style.setProperty('--line-height-ui', String(settings.uiLineHeight));
 }
 

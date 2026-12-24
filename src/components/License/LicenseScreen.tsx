@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { writeText } from '@tauri-apps/plugin-clipboard-manager';
 import { licenseRegister, type LicenseStatus } from '../../ipc/commands';
-import styles from './LicenseScreen.module.css';
+import styles from './LicenseScreen.styles';
 
 const REASONS: Record<string, string> = {
   missing: '등록된 라이선스가 없습니다.',

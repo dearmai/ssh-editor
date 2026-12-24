@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { AlertCircle, X } from 'lucide-react';
 import { useToastStore } from '../../stores/toastStore';
-import styles from './Toasts.module.css';
+import styles from './Toasts.styles';
 
 function Toast({ id, text }: { id: string; text: string }) {
   const dismiss = useToastStore((s) => s.dismiss);

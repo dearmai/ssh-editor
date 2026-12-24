@@ -16,8 +16,12 @@ import type {
 import { openLimits } from '../stores/settingsStore';
 
 // --- SSH 연결 ---
-export const sshConnect = (profile: ConnectionProfile) =>
-  invoke<string>('ssh_connect', { profile });
+/** connectId: 진행 중인 접속을 sshCancelConnect 로 중단할 때 쓰는 고유 id */
+export const sshConnect = (profile: ConnectionProfile, connectId: string) =>
+  invoke<string>('ssh_connect', { profile, connectId });
+
+export const sshCancelConnect = (connectId: string) =>
+  invoke<void>('ssh_cancel_connect', { connectId });
 
 export const sshDisconnect = (sessionId: string) =>
   invoke<void>('ssh_disconnect', { sessionId });

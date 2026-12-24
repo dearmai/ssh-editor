@@ -8,6 +8,7 @@ import {
   loadProfiles,
   loadSshConfig,
   saveProfile,
+  sshCancelConnect,
   sshConnect,
   sshDisconnect,
   sshHealthCheck,
@@ -28,6 +29,24 @@ export interface ReconnectState {
   phase: 'reconnecting' | 'failed';
 }
 
+/** 진행 중인 최초 접속 */
+export interface ConnectingState {
+  id: string;
+  profileId: string;
+  profileName: string;
+  address: string;
+}
+
+/** 사용자가 접속을 중단했을 때 connect() 가 던지는 오류 — 화면에 실패로 표시하지 않는다 */
+export class ConnectCancelledError extends Error {
+  constructor() {
+    super('접속을 중단했습니다.');
+  }
+}
+
+/** 진행 중인 접속의 connect() 를 즉시 끝내는 함수 */
+let abortConnect: (() => void) | null = null;
+
 const RECONNECT_TIMEOUT_MS = 5000;
 const pendingDisconnects = new Set<string>();
 
@@ -40,6 +59,8 @@ interface ConnectionStore {
   error: string | null;
   /** 끊긴 연결 복구 다이얼로그 상태 (null이면 닫힘) */
   reconnect: ReconnectState | null;
+  /** 접속 중 다이얼로그 상태 (null이면 닫힘) */
+  connecting: ConnectingState | null;
 
   loadAll: () => Promise<void>;
   addProfile: (profile: ConnectionProfile) => Promise<void>;
@@ -47,6 +68,8 @@ interface ConnectionStore {
   removeProfile: (id: string) => Promise<void>;
   /** startPath: 이 세션이 열릴 시작 경로 (기본 터미널의 cwd로도 사용) */
   connect: (profile: ConnectionProfile, startPath?: string) => Promise<string>;
+  /** 진행 중인 접속 중단 */
+  cancelConnect: () => void;
   connectFromSshConfig: (host: SshConfigHost) => Promise<string>;
   /** 미저장 파일 확인 후 연결 해제. 취소/저장 실패 시 false를 반환하고 상태를 유지한다. */
   disconnect: (sessionId: string) => Promise<boolean>;
@@ -71,6 +94,7 @@ export const useConnectionStore = create<ConnectionStore>((set, get) => ({
   isLoading: false,
   error: null,
   reconnect: null,
+  connecting: null,
 
   loadAll: async () => {
     set({ isLoading: true, error: null });
@@ -97,12 +121,12 @@ export const useConnectionStore = create<ConnectionStore>((set, get) => ({
   updateProfile: async (profile) => {
     await saveProfile(profile);
     const profiles = await loadProfiles();
-    // 대용량 파일 열기는 화면에서만 판정하므로 재접속 없이 연결 중인 서버에도 바로 적용한다.
+    // 대용량 파일 열기와 색상은 화면에서만 쓰므로 재접속 없이 연결 중인 서버에도 바로 적용한다.
     set((state) => ({
       profiles,
       activeConnections: state.activeConnections.map((c) =>
         c.profile.id === profile.id
-          ? { ...c, profile: { ...c.profile, largeFileView: profile.largeFileView } }
+          ? { ...c, profile: { ...c.profile, largeFileView: profile.largeFileView, color: profile.color } }
           : c
       ),
     }));
@@ -114,10 +138,29 @@ export const useConnectionStore = create<ConnectionStore>((set, get) => ({
   },
 
   connect: async (profile, startPath) => {
-    set({ isLoading: true, error: null });
+    if (get().connecting) throw new Error('다른 서버에 접속하는 중입니다.');
+    const id = crypto.randomUUID();
+    let cancelled = false;
+    const aborted = new Promise<never>((_, reject) => {
+      abortConnect = () => {
+        cancelled = true;
+        reject(new ConnectCancelledError());
+      };
+    });
+    const address = `${profile.username ? `${profile.username}@` : ''}${profile.hostname}:${profile.port}`;
+    set({
+      isLoading: true,
+      error: null,
+      connecting: { id, profileId: profile.id, profileName: profile.name, address },
+    });
     log.info(`연결 시도: ${profile.username}@${profile.hostname}:${profile.port}`);
     try {
-      const sessionId = await sshConnect(profile);
+      const pending = sshConnect(profile, id);
+      // 중단 요청보다 접속 완료가 먼저였다면 남은 세션을 정리한다
+      pending
+        .then((sid) => (cancelled ? sshDisconnect(sid) : undefined))
+        .catch(() => {});
+      const sessionId = await Promise.race([pending, aborted]);
       set((state) => ({
         activeConnections: [
           ...state.activeConnections,
@@ -145,12 +188,24 @@ export const useConnectionStore = create<ConnectionStore>((set, get) => ({
       }
       return sessionId;
     } catch (e) {
+      if (e instanceof ConnectCancelledError) {
+        log.warn(`접속 중단: ${profile.name} (${profile.hostname})`);
+        throw e;
+      }
       set({ error: String(e) });
       log.error(`연결 실패: ${profile.hostname} — ${e}`);
       throw e;
     } finally {
-      set({ isLoading: false });
+      abortConnect = null;
+      set({ isLoading: false, connecting: null });
     }
+  },
+
+  cancelConnect: () => {
+    const current = get().connecting;
+    if (!current || !abortConnect) return;
+    abortConnect();
+    sshCancelConnect(current.id).catch((e) => log.warn(`접속 중단 요청 실패: ${String(e)}`));
   },
 
   connectFromSshConfig: async (host) => {

@@ -31,6 +31,9 @@ pub struct ConnectionProfile {
     /// 대용량 파일 열기·보기 모드(tail -f, 서버 검색) 허용. 기본은 꺼짐 (프론트에서 판정).
     #[serde(default)]
     pub large_file_view: bool,
+    /// 서버 구분 색 ('#rrggbb', 화면 표시 전용). 미지정이면 None.
+    #[serde(default)]
+    pub color: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -87,6 +90,7 @@ mod tests {
         assert!(!p.sftp_only);
         assert!(!p.separate_sessions);
         assert!(!p.large_file_view);
+        assert!(p.color.is_none());
     }
 
     #[test]
@@ -99,10 +103,11 @@ mod tests {
 
     #[test]
     fn connection_options_round_trip_as_camel_case() {
-        let json = r#"{"id":"a","name":"a","hostname":"h","port":22,"username":"u","authType":"agent","lastPath":null,"separateSessions":true,"largeFileView":true}"#;
+        let json = r##"{"id":"a","name":"a","hostname":"h","port":22,"username":"u","authType":"agent","lastPath":null,"color":"#e5484d","separateSessions":true,"largeFileView":true}"##;
         let p: ConnectionProfile = serde_json::from_str(json).unwrap();
         assert!(p.separate_sessions && p.large_file_view);
         let out = serde_json::to_string(&p).unwrap();
         assert!(out.contains("\"separateSessions\":true") && out.contains("\"largeFileView\":true"));
+        assert!(out.contains("\"color\":\"#e5484d\""));
     }
 }

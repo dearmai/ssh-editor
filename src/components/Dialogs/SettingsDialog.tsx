@@ -3,6 +3,8 @@ import { FileSymlink, FolderOpen, Indent, Lock, Palette, Plus, RotateCcw, Type, 
 import {
   applyUiFont,
   DEFAULT_LINE_HEIGHT,
+  DEFAULT_UI_FONT_SIZE,
+  MAX_UI_FONT_SIZE,
   DEFAULT_MONO_FONT,
   DEFAULT_UI_FONT,
   MAX_OPEN_MB,
@@ -22,7 +24,8 @@ import {
   licenseStatus,
   type LicenseStatus,
 } from '../../ipc/commands';
-import styles from './Dialog.module.css';
+import { cn } from '../../styles/ui';
+import styles from './Dialog.styles';
 
 const THEME_OPTS: { mode: ThemeMode; label: string; Icon: typeof Moon }[] = [
   { mode: 'system', label: '시스템', Icon: Monitor },
@@ -53,7 +56,7 @@ function ThemeChoices({
           <button
             key={t.id}
             type="button"
-            className={`${styles.themeChip} ${value === t.id ? styles.themeChipActive : ''}`}
+            className={cn(styles.themeChip, value === t.id && styles.themeChipActive)}
             onClick={() => onPick(t.id)}
             title={t.name}
           >
@@ -93,7 +96,7 @@ function IndentCell({
       <div className={styles.indentToggle}>
         <button
           type="button"
-          className={`${styles.indentToggleBtn} ${rule.insertSpaces ? styles.indentToggleOn : ''}`}
+          className={cn(styles.indentToggleBtn, rule.insertSpaces && styles.indentToggleOn)}
           onClick={() => onChange({ ...rule, insertSpaces: true })}
           title="공백 (Soft Tab)"
         >
@@ -101,7 +104,7 @@ function IndentCell({
         </button>
         <button
           type="button"
-          className={`${styles.indentToggleBtn} ${!rule.insertSpaces ? styles.indentToggleOn : ''}`}
+          className={cn(styles.indentToggleBtn, !rule.insertSpaces && styles.indentToggleOn)}
           onClick={() => onChange({ ...rule, insertSpaces: false })}
           title="탭 문자 (Hard Tab)"
         >
@@ -153,7 +156,7 @@ type LimitKey = 'localNormalMB' | 'localLargeMB' | 'remoteNormalMB' | 'remoteLar
 /** 줄 높이는 배수로 저장하고 백분율로 표시한다. */
 function LineHeightField({ value, onChange }: { value: number; onChange: (value: number) => void }) {
   return (
-    <label className={styles.field} style={{ width: 90 }}>
+    <label className={styles.field} style={{ width: 'calc(var(--ui-scale) * 90px)' }}>
       <span className={styles.label}>줄 높이 (%)</span>
       <input
         type="number"
@@ -188,7 +191,7 @@ function MbInput({ k, label }: { k: LimitKey; label: string }) {
     setText(String(v));
   };
   return (
-    <div className={styles.field} style={{ width: 150 }}>
+    <div className={styles.field} style={{ width: 'calc(var(--ui-scale) * 150px)' }}>
       <label className={styles.label}>{label}</label>
       <input
         type="number"
@@ -330,7 +333,7 @@ export default function SettingsDialog({ open, onClose }: Props) {
     <Dialog.Root open={open} onOpenChange={(o) => !o && onClose()}>
       <Dialog.Portal>
         <Dialog.Overlay className={styles.overlay} />
-        <Dialog.Content className={`${styles.content} ${styles.settingsContent}`}>
+        <Dialog.Content className={cn(styles.content, styles.settingsContent)}>
           <div className={styles.header}>
             <Dialog.Title className={styles.title}>환경설정</Dialog.Title>
             <Dialog.Close className={styles.closeBtn}>
@@ -343,7 +346,7 @@ export default function SettingsDialog({ open, onClose }: Props) {
               <button
                 key={id}
                 type="button"
-                className={`${styles.tabBtn} ${tab === id ? styles.tabActive : ''}`}
+                className={cn(styles.tabBtn, tab === id && styles.tabActive)}
                 onClick={() => setTab(id)}
               >
                 <Icon size={13} />
@@ -362,7 +365,7 @@ export default function SettingsDialog({ open, onClose }: Props) {
                     <button
                       key={mode}
                       type="button"
-                      className={`${styles.segBtn} ${s.theme === mode ? styles.segActive : ''}`}
+                      className={cn(styles.segBtn, s.theme === mode && styles.segActive)}
                       onClick={() => s.set('theme', mode)}
                     >
                       <Icon size={14} />
@@ -420,14 +423,15 @@ export default function SettingsDialog({ open, onClose }: Props) {
                       style={{ fontFamily: s.uiFontFamily }}
                     />
                   </div>
-                  <div className={styles.field} style={{ width: 90 }}>
+                  <div className={styles.field} style={{ width: 'calc(var(--ui-scale) * 90px)' }}>
                     <label className={styles.label}>크기 (px)</label>
                     <input
                       type="number"
                       min={9}
-                      max={28}
+                      max={MAX_UI_FONT_SIZE}
+                      step={0.5}
                       value={s.uiFontSize}
-                      onChange={(e) => s.set('uiFontSize', Number(e.target.value) || 13)}
+                      onChange={(e) => s.set('uiFontSize', Number(e.target.value) || DEFAULT_UI_FONT_SIZE)}
                     />
                   </div>
                   <LineHeightField value={s.uiLineHeight} onChange={(v) => s.set('uiLineHeight', v)} />
@@ -445,7 +449,7 @@ export default function SettingsDialog({ open, onClose }: Props) {
                       style={{ fontFamily: s.editorFontFamily }}
                     />
                   </div>
-                  <div className={styles.field} style={{ width: 90 }}>
+                  <div className={styles.field} style={{ width: 'calc(var(--ui-scale) * 90px)' }}>
                     <label className={styles.label}>크기 (px)</label>
                     <input
                       type="number"
@@ -479,7 +483,7 @@ export default function SettingsDialog({ open, onClose }: Props) {
                       style={{ fontFamily: s.terminalFontFamily }}
                     />
                   </div>
-                  <div className={styles.field} style={{ width: 90 }}>
+                  <div className={styles.field} style={{ width: 'calc(var(--ui-scale) * 90px)' }}>
                     <label className={styles.label}>크기 (px)</label>
                     <input
                       type="number"
@@ -580,7 +584,7 @@ export default function SettingsDialog({ open, onClose }: Props) {
                       value={s.localCryptoExtension}
                       onChange={(e) => s.set('localCryptoExtension', e.target.value)}
                       placeholder="비워 두면 확장자 변경 없음"
-                      style={{ width: 200 }}
+                      style={{ width: 'calc(var(--ui-scale) * 200px)' }}
                     />
                     <div className={styles.hint}>
                       보관 시 파일명 뒤에 붙이고(예: a.txt → a.txt.data), 보관 해제 시 제거합니다.
@@ -604,7 +608,7 @@ export default function SettingsDialog({ open, onClose }: Props) {
                 className={styles.cancelBtn}
                 onClick={() => {
                   s.reset();
-                  applyUiFont({ uiFontFamily: DEFAULT_UI_FONT, uiFontSize: 13, uiLineHeight: DEFAULT_LINE_HEIGHT });
+                  applyUiFont({ uiFontFamily: DEFAULT_UI_FONT, uiFontSize: DEFAULT_UI_FONT_SIZE, uiLineHeight: DEFAULT_LINE_HEIGHT });
                 }}
               >
                 <RotateCcw size={13} style={{ marginRight: 4, verticalAlign: '-2px' }} />

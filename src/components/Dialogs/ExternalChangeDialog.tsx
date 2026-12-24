@@ -1,7 +1,7 @@
 import * as Dialog from '@radix-ui/react-dialog';
 import { RefreshCw, Save } from 'lucide-react';
 import { useEditorStore } from '../../stores/editorStore';
-import styles from './Dialog.module.css';
+import styles from './Dialog.styles';
 
 export default function ExternalChangeDialog() {
   const ec = useEditorStore((s) => s.externalChange);
@@ -18,7 +18,7 @@ export default function ExternalChangeDialog() {
             <Dialog.Title className={styles.title}>
               <RefreshCw
                 size={16}
-                style={{ verticalAlign: '-3px', marginRight: 6, color: '#dcdcaa' }}
+                style={{ verticalAlign: '-3px', marginRight: 6, color: 'var(--warning)' }}
               />
               파일이 외부에서 변경됨
             </Dialog.Title>

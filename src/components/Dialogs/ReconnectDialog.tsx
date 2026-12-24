@@ -1,7 +1,8 @@
 import * as Dialog from '@radix-ui/react-dialog';
 import { Loader2, LogOut, PlugZap, Unplug } from 'lucide-react';
 import { useConnectionStore } from '../../stores/connectionStore';
-import styles from './Dialog.module.css';
+import { cn } from '../../styles/ui';
+import styles from './Dialog.styles';
 
 export default function ReconnectDialog() {
   const reconnect = useConnectionStore((s) => s.reconnect);
@@ -22,7 +23,7 @@ export default function ReconnectDialog() {
         >
           <div className={styles.header}>
             <Dialog.Title className={styles.title}>
-              <Unplug size={16} style={{ verticalAlign: '-3px', marginRight: 6, color: '#f48771' }} />
+              <Unplug size={16} style={{ verticalAlign: '-3px', marginRight: 6, color: 'var(--danger)' }} />
               서버 연결 끊김
             </Dialog.Title>
           </div>
@@ -51,7 +52,7 @@ export default function ReconnectDialog() {
                 </button>
 
                 <button
-                  className={`${styles.conflictBtn} ${styles.danger}`}
+                  className={cn(styles.conflictBtn, styles.danger)}
                   onClick={() => resolveReconnect('close')}
                 >
                   <span className={styles.conflictBtnTitle}>

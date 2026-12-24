@@ -8,7 +8,8 @@ import {
   type TermSplitDirection,
 } from '../../../stores/terminalStore';
 import TerminalPane from '../Terminal';
-import styles from './TerminalGrid.module.css';
+import { cn } from '../../../styles/ui';
+import styles from './TerminalGrid.styles';
 
 const MIN_RATIO = 0.1; // 인접 두 패널 사이 최소 비율 (패널이 사라지지 않게)
 
@@ -183,7 +184,7 @@ export default function TerminalGrid({ active }: { active: boolean }) {
         return (
           <div
             key={session.id}
-            className={`${styles.pane} ${isActive && split ? styles.paneActive : ''}`}
+            className={cn(styles.pane, isActive && split && styles.paneActive)}
             style={
               rect
                 ? {
@@ -236,7 +237,7 @@ export default function TerminalGrid({ active }: { active: boolean }) {
             {dropTarget?.id === session.id && (
               <div
                 key="dropzone"
-                className={`${styles.dropZone} ${styles[`zone_${dropTarget.side}`]}`}
+                className={cn(styles.dropZone, styles[`zone_${dropTarget.side}`])}
               />
             )}
           </div>
@@ -246,9 +247,7 @@ export default function TerminalGrid({ active }: { active: boolean }) {
       {gutters.map((g) => (
         <div
           key={g.key}
-          className={`${styles.gutter} ${
-            g.direction === 'horizontal' ? styles.gutterV : styles.gutterH
-          }`}
+          className={g.direction === 'horizontal' ? styles.gutterV : styles.gutterH}
           style={
             g.direction === 'horizontal'
               ? { left: `${g.x}%`, top: `${g.y}%`, height: `${g.h}%` }

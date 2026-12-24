@@ -2,7 +2,7 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { useState } from 'react';
 import { useEditorStore } from '../../stores/editorStore';
 import { COMMON_ENCODINGS, OTHER_ENCODINGS, encodingLabel } from '../../utils/encodings';
-import styles from './EncodingStatus.module.css';
+import styles from './EncodingStatus.styles';
 
 export default function EncodingStatus() {
   const tab = useEditorStore((s) => {

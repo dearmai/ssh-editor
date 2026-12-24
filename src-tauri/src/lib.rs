@@ -131,6 +131,7 @@ pub fn run(startup_args: Option<StartupArgs>) {
             license::license_register,
             // 연결 관리
             ssh_connect,
+            ssh_cancel_connect,
             ssh_disconnect,
             ssh_ping,
             ssh_health_check,
@@ -216,6 +217,7 @@ pub fn run(startup_args: Option<StartupArgs>) {
         .manage(SshConnectionPool::new())
         .manage(TerminalPool::new())
         .manage(ssh::TransferCancelState::new())
+        .manage(commands::ConnectCancelState::default())
         .manage(StartupArgsState(Mutex::new(startup_args)))
         .manage(PendingFiles(Mutex::new(cli_files(
             std::env::args().skip(1),
@@ -271,6 +273,11 @@ pub fn run(startup_args: Option<StartupArgs>) {
             let word_wrap_item = MenuItemBuilder::with_id("toggle-word-wrap", "자동 줄바꿈")
                 .accelerator("Alt+Z")
                 .build(app)?;
+            // 단축키(Cmd/Ctrl +·-·0)는 프론트(utils/webviewZoom.ts)가 처리한다.
+            // 여기에 accelerator 를 달면 플랫폼에 따라 두 번 실행될 수 있다.
+            let zoom_in_item = MenuItemBuilder::with_id("zoom-in", "확대").build(app)?;
+            let zoom_out_item = MenuItemBuilder::with_id("zoom-out", "축소").build(app)?;
+            let zoom_reset_item = MenuItemBuilder::with_id("zoom-reset", "실제 크기").build(app)?;
             let open_path_item = MenuItemBuilder::with_id("open-path", "경로로 파일 열기...")
                 .accelerator("CmdOrCtrl+P")
                 .build(app)?;
@@ -305,6 +312,10 @@ pub fn run(startup_args: Option<StartupArgs>) {
 
             let view_menu = SubmenuBuilder::new(app, "보기")
                 .item(&word_wrap_item)
+                .separator()
+                .item(&zoom_in_item)
+                .item(&zoom_out_item)
+                .item(&zoom_reset_item)
                 .build()?;
 
             let menu = MenuBuilder::new(app)
@@ -335,6 +346,11 @@ pub fn run(startup_args: Option<StartupArgs>) {
                             _ => "menu-toggle-word-wrap",
                         };
                         let _ = app.emit_to(w.label(), event_name, ());
+                    }
+                }
+                id @ ("zoom-in" | "zoom-out" | "zoom-reset") => {
+                    if let Some(w) = menu_window(app) {
+                        let _ = app.emit_to(w.label(), "menu-zoom", id.trim_start_matches("zoom-"));
                     }
                 }
                 "new-window" => {

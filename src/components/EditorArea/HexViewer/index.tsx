@@ -3,8 +3,7 @@ import { ChevronFirst, ChevronLast, ChevronLeft, ChevronRight } from 'lucide-rea
 import { readBytes } from '../../../ipc/commands';
 import { useEditorStore } from '../../../stores/editorStore';
 import { formatBytes } from '../../../utils/formatBytes';
-import styles from '../LargeFileViewer/LargeFileViewer.module.css';
-import hexStyles from './HexViewer.module.css';
+import styles from '../LargeFileViewer/LargeFileViewer.styles';
 
 /** 한 화면 = 16KB (1024줄). 파일 크기와 관계없이 이만큼만 읽는다 */
 const PAGE = 16 * 1024;
@@ -119,7 +118,7 @@ export default function HexViewer({ tabId }: { tabId: string }) {
       </div>
       {error && <div className={styles.error}>{error}</div>}
       <div className={styles.content} ref={contentRef}>
-        <pre className={hexStyles.hex}>{page ? text || '(빈 파일)' : '내용을 불러오는 중...'}</pre>
+        <pre className={styles.hex}>{page ? text || '(빈 파일)' : '내용을 불러오는 중...'}</pre>
       </div>
     </div>
   );

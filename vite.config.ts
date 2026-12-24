@@ -1,5 +1,6 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import tailwindcss from "@tailwindcss/vite";
 
 const host = process.env.TAURI_DEV_HOST;
 
@@ -13,7 +14,7 @@ const output = process.env.SSHE_STABLE_NAMES
   : {};
 
 export default defineConfig(async () => ({
-  plugins: [react(), {
+  plugins: [react(), tailwindcss(), {
     name: 'verify-monaco-sanitizer',
     generateBundle() {
       const modules = [...this.getModuleIds()].map((id) => id.replaceAll('\\', '/'));

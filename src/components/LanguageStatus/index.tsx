@@ -3,7 +3,8 @@ import { Check } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useEditorStore } from '../../stores/editorStore';
 import { LANGUAGES, languageLabel } from '../../utils/languages';
-import styles from './LanguageStatus.module.css';
+import { cn } from '../../styles/ui';
+import styles from './LanguageStatus.styles';
 
 /** 상태바의 언어 모드 표시 + 검색 가능한 언어 선택 팔레트 (활성 에디터 탭 대상) */
 export default function LanguageStatus() {
@@ -101,7 +102,7 @@ export default function LanguageStatus() {
                 <button
                   key={l.id}
                   data-idx={i}
-                  className={`${styles.item} ${i === index ? styles.itemActive : ''}`}
+                  className={cn(styles.item, i === index && styles.itemActive)}
                   onMouseEnter={() => setIndex(i)}
                   onClick={() => pick(l.id)}
                 >

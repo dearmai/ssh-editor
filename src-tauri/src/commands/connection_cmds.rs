@@ -2,9 +2,13 @@ use crate::config::{parse_ssh_config, ConnectionProfile, SshConfigHost};
 use crate::error::{AppError, AppResult};
 use crate::ssh::shell_fs::StatTool;
 use crate::ssh::{check_alive, ping_server, reconnect_session, ssh_connect_inner, PingInfo, SshConnectionPool};
+use dashmap::DashMap;
 use serde::{Deserialize, Serialize};
+use std::future::Future;
+use std::sync::Arc;
 use tauri::{State, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_store::StoreExt;
+use tokio::sync::Notify;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -13,12 +17,43 @@ pub struct ActiveConnection {
     pub profile: ConnectionProfile,
 }
 
+/// 진행 중인 최초 접속 (connect_id → 중단 신호)
+#[derive(Default)]
+pub struct ConnectCancelState(DashMap<String, Arc<Notify>>);
+
+impl ConnectCancelState {
+    /// 접속 작업을 실행하되 cancel(id) 이 오면 즉시 버린다 (소켓·핸들도 함께 닫힘).
+    async fn run<T>(&self, id: &str, work: impl Future<Output = AppResult<T>>) -> AppResult<T> {
+        let signal = Arc::new(Notify::new());
+        self.0.insert(id.to_string(), signal.clone());
+        let result = tokio::select! {
+            result = work => result,
+            _ = signal.notified() => Err(AppError::Other("접속을 중단했습니다.".into())),
+        };
+        self.0.remove(id);
+        result
+    }
+
+    fn cancel(&self, id: &str) {
+        if let Some(signal) = self.0.get(id) {
+            signal.notify_one();
+        }
+    }
+}
+
+#[tauri::command]
+pub fn ssh_cancel_connect(connect_id: String, connects: State<'_, ConnectCancelState>) {
+    connects.cancel(&connect_id);
+}
+
 #[tauri::command]
 pub async fn ssh_connect(
     profile: ConnectionProfile,
+    connect_id: String,
     pool: State<'_, SshConnectionPool>,
+    connects: State<'_, ConnectCancelState>,
 ) -> AppResult<String> {
-    let session = ssh_connect_inner(profile).await?;
+    let session = connects.run(&connect_id, ssh_connect_inner(profile)).await?;
     let id = session.id.clone();
     pool.sessions.insert(id.clone(), session);
     Ok(id)
@@ -175,4 +210,47 @@ pub async fn delete_profile(id: String, app: tauri::AppHandle) -> AppResult<()> 
         .save()
         .map_err(|e| AppError::Other(format!("Store 저장 실패: {}", e)))?;
     Ok(())
+}
+
+#[cfg(test)]
+mod connect_cancel_tests {
+    use super::*;
+    use crate::config::AuthMethod;
+    use std::time::Duration;
+
+    /// TCP 는 받지만 SSH 응답이 없는 서버: 중단하면 30초를 기다리지 않고 끝나며 소켓도 닫힌다.
+    #[tokio::test]
+    async fn cancel_stops_pending_connect_and_closes_socket() {
+        use tokio::io::AsyncReadExt;
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let profile: ConnectionProfile = serde_json::from_value(serde_json::json!({
+            "id": "t", "name": "t", "hostname": "127.0.0.1", "port": port,
+            "username": "u", "authType": "agent", "lastPath": null
+        }))
+        .unwrap();
+        assert!(matches!(profile.auth, AuthMethod::Agent));
+
+        let state = Arc::new(ConnectCancelState::default());
+        let running = state.clone();
+        let job = tokio::spawn(async move {
+            running.run("a", ssh_connect_inner(profile)).await.map(|_| ())
+        });
+        let (mut socket, _) = listener.accept().await.unwrap();
+        state.cancel("other");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert!(!job.is_finished());
+
+        state.cancel("a");
+        let result = tokio::time::timeout(Duration::from_secs(2), job).await.unwrap().unwrap();
+        assert!(result.unwrap_err().to_string().contains("중단"));
+        assert!(state.0.is_empty());
+
+        let mut sent = Vec::new();
+        tokio::time::timeout(Duration::from_secs(2), socket.read_to_end(&mut sent))
+            .await
+            .expect("중단 후 소켓이 닫혀야 한다")
+            .ok();
+    }
 }

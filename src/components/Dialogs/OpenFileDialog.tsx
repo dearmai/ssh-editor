@@ -2,7 +2,7 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { Binary, Download, Eye, FileWarning, Pencil } from 'lucide-react';
 import { useEditorStore } from '../../stores/editorStore';
 import { formatBytes } from '../../utils/formatBytes';
-import styles from './Dialog.module.css';
+import styles from './Dialog.styles';
 
 const icon = { verticalAlign: '-2px', marginRight: 4 } as const;
 
@@ -25,7 +25,7 @@ export default function OpenFileDialog() {
         <Dialog.Content className={styles.content}>
           <div className={styles.header}>
             <Dialog.Title className={styles.title}>
-              <FileWarning size={16} style={{ verticalAlign: '-3px', marginRight: 6, color: '#dcdcaa' }} />
+              <FileWarning size={16} style={{ verticalAlign: '-3px', marginRight: 6, color: 'var(--warning)' }} />
               {isBinary ? '바이너리 파일' : '큰 파일'}
             </Dialog.Title>
           </div>

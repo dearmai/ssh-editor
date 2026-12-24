@@ -1,7 +1,10 @@
 import { useState } from 'react';
 import type { UploadItem } from '../../types/uploads';
 import { fileIconFor } from '../../utils/fileIcon';
-import styles from './UploadPreview.module.css';
+import { useColorTheme } from '../../hooks/useColorTheme';
+import { readableOn } from '../../themes';
+import { cn } from '../../styles/ui';
+import styles from './UploadPreview.styles';
 
 function formatSize(size: number) {
   if (size < 1024) return `${size} B`;
@@ -11,6 +14,7 @@ function formatSize(size: number) {
 
 function ItemPreview({ item, overwrite }: { item: UploadItem; overwrite: boolean }) {
   const [failed, setFailed] = useState(false);
+  const colorTheme = useColorTheme();
   const { Icon, color } = fileIconFor(item.name);
   const extension = item.name.includes('.') ? item.name.split('.').pop()?.toUpperCase() : '확장자 없음';
   if (item.thumbnail && !failed) {
@@ -24,7 +28,7 @@ function ItemPreview({ item, overwrite }: { item: UploadItem; overwrite: boolean
     </div>;
   }
   return <div className={styles.item}>
-    <Icon size={30} color={color} className={styles.icon} aria-hidden />
+    <Icon size={30} color={readableOn(colorTheme, color)} className={styles.icon} aria-hidden />
     <div className={styles.details}>
       <strong className={styles.name}>{item.name}</strong>
       <span className={styles.meta}>{extension} · {formatSize(item.size)} ({item.size.toLocaleString()} 바이트)</span>
@@ -45,6 +49,6 @@ export default function UploadPreview({ items, remoteDir, collisions }: {
     <div className={hasImages ? styles.imageDestination : styles.destination} title={remoteDir}>
       {hasImages ? `${items.length}개 · ${remoteDir}` : <>업로드 위치 <strong>{remoteDir}</strong></>}
     </div>
-    <div className={`${styles.list} ${hasImages ? styles.imageList : ''}`}>{items.map((item) => <ItemPreview key={item.name} item={item} overwrite={collisions.includes(item.name)} />)}</div>
+    <div className={cn(styles.list, hasImages && styles.imageList)}>{items.map((item) => <ItemPreview key={item.name} item={item} overwrite={collisions.includes(item.name)} />)}</div>
   </div>;
 }

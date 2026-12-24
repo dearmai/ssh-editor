@@ -5,7 +5,7 @@ import { useEditorStore } from '../../../stores/editorStore';
 import { useSettingsStore } from '../../../stores/settingsStore';
 import { toastError } from '../../../stores/toastStore';
 import { formatBytes } from '../../../utils/formatBytes';
-import styles from './LargeFileViewer.module.css';
+import styles from './LargeFileViewer.styles';
 
 /** 한 번에 읽는 줄 묶음 */
 const BLOCK = 200;

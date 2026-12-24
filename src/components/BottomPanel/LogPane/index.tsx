@@ -2,7 +2,8 @@ import { Trash2 } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { useLogStore, type LogLevel } from '../../../stores/logStore';
 import { useSettingsStore } from '../../../stores/settingsStore';
-import styles from './LogPane.module.css';
+import { cn } from '../../../styles/ui';
+import styles from './LogPane.styles';
 
 const LEVEL_RANK: Record<LogLevel, number> = { info: 0, warn: 1, error: 2 };
 const FILTERS: { value: LogLevel | 'all'; label: string }[] = [
@@ -33,7 +34,7 @@ export default function LogPane() {
           {FILTERS.map((f) => (
             <button
               key={f.value}
-              className={`${styles.filterBtn} ${filter === f.value ? styles.filterActive : ''}`}
+              className={cn(styles.filterBtn, filter === f.value && styles.filterActive)}
               onClick={() => setFilter('logLevelFilter', f.value)}
             >
               {f.label}
@@ -51,7 +52,7 @@ export default function LogPane() {
           <div className={styles.empty}>로그가 없습니다.</div>
         ) : (
           visible.map((entry) => (
-            <div key={entry.id} className={`${styles.entry} ${styles[entry.level]}`}>
+            <div key={entry.id} className={cn(styles.entry, styles[entry.level])}>
               <span className={styles.time}>
                 {new Date(entry.time).toLocaleTimeString('ko-KR', {
                   hour: '2-digit',
@@ -59,7 +60,7 @@ export default function LogPane() {
                   second: '2-digit',
                 })}
               </span>
-              <span className={styles.level}>{entry.level.toUpperCase()}</span>
+              <span className={styles.level} data-level>{entry.level.toUpperCase()}</span>
               <span className={styles.message}>{entry.message}</span>
             </div>
           ))

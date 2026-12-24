@@ -1,7 +1,8 @@
 import * as Dialog from '@radix-ui/react-dialog';
 import { AlertTriangle } from 'lucide-react';
 import { useEditorStore } from '../../stores/editorStore';
-import styles from './Dialog.module.css';
+import { cn } from '../../styles/ui';
+import styles from './Dialog.styles';
 
 export default function SaveConflictDialog() {
   const conflict = useEditorStore((s) => s.conflict);
@@ -16,7 +17,7 @@ export default function SaveConflictDialog() {
         <Dialog.Content className={styles.content}>
           <div className={styles.header}>
             <Dialog.Title className={styles.title}>
-              <AlertTriangle size={16} style={{ verticalAlign: '-3px', marginRight: 6, color: '#dcdcaa' }} />
+              <AlertTriangle size={16} style={{ verticalAlign: '-3px', marginRight: 6, color: 'var(--warning)' }} />
               파일이 외부에서 변경됨
             </Dialog.Title>
           </div>
@@ -49,7 +50,7 @@ export default function SaveConflictDialog() {
               </button>
 
               <button
-                className={`${styles.conflictBtn} ${styles.danger}`}
+                className={cn(styles.conflictBtn, styles.danger)}
                 onClick={() => resolveConflict('overwrite')}
               >
                 <span className={styles.conflictBtnTitle}>그냥 덮어쓰기</span>

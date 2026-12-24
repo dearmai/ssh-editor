@@ -18,7 +18,7 @@ import { handleTerminalMultilineKey } from '../../../utils/terminalKeyboard';
 import { createTerminalImeFallback, needsTerminalImeFallback } from '../../../utils/terminalIme';
 import { installWebkitInputFix, needsWebkitInputFix } from '../../../utils/terminalWebkitInput';
 import { toastError } from '../../../stores/toastStore';
-import styles from './Terminal.module.css';
+import styles from './Terminal.styles';
 
 interface Props {
   sessionId: string;
@@ -115,6 +115,8 @@ export default function TerminalPane({ sessionId, connectionId, visible = true }
       lineHeight: terminalLineHeight,
       scrollback: 5000,
       cursorBlink: true,
+      // 서버가 보낸 색 조합도 읽을 수 있게 글자색 대비를 자동 보정한다
+      minimumContrastRatio: 4.5,
       // OSC 8 하이퍼링크도 일반 URL과 같은 클릭 규칙을 사용한다.
       linkHandler,
     });

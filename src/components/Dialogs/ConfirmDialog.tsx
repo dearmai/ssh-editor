@@ -2,7 +2,8 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { AlertTriangle } from 'lucide-react';
 import { useRef } from 'react';
 import { useConfirmStore } from '../../stores/confirmStore';
-import styles from './Dialog.module.css';
+import { cn } from '../../styles/ui';
+import styles from './Dialog.styles';
 
 export default function ConfirmDialog() {
   const confirmButtonRef = useRef<HTMLButtonElement>(null);
@@ -16,7 +17,7 @@ export default function ConfirmDialog() {
       <Dialog.Portal>
         <Dialog.Overlay className={styles.overlay} />
         <Dialog.Content
-          className={`${styles.content} ${current?.wide ? styles.wideContent : ''}`}
+          className={cn(styles.content, current?.wide && styles.wideContent)}
           onOpenAutoFocus={(event) => {
             if (current?.focusConfirm) {
               event.preventDefault();
@@ -28,7 +29,7 @@ export default function ConfirmDialog() {
             <Dialog.Title className={styles.title}>
               <AlertTriangle
                 size={16}
-                style={{ verticalAlign: '-3px', marginRight: 6, color: '#dcdcaa' }}
+                style={{ verticalAlign: '-3px', marginRight: 6, color: 'var(--warning)' }}
               />
               {current?.title}
             </Dialog.Title>
@@ -43,7 +44,7 @@ export default function ConfirmDialog() {
               </button>
               <button
                 ref={confirmButtonRef}
-                className={`${styles.submitBtn} ${current?.danger ? styles.dangerBtn : ''}`}
+                className={cn(styles.submitBtn, current?.danger && styles.dangerBtn)}
                 onClick={() => respond(true)}
               >
                 {current?.confirmLabel ?? '확인'}

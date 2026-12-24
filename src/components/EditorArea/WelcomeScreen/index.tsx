@@ -1,15 +1,28 @@
 import * as ContextMenu from '@radix-ui/react-context-menu';
-import { Copy, FolderOpen, Loader2, Pencil, Plug, Plus, Server, Trash2, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
-import { useConnectionStore } from '../../../stores/connectionStore';
+import {
+  Check,
+  ChevronRight,
+  Copy,
+  FolderOpen,
+  Loader2,
+  Palette,
+  Pencil,
+  Plug,
+  Plus,
+  Server,
+  Trash2,
+} from 'lucide-react';
+import { useState } from 'react';
+import { ConnectCancelledError, useConnectionStore } from '../../../stores/connectionStore';
 import { confirm } from '../../../stores/confirmStore';
 import { useFileTreeStore } from '../../../stores/fileTreeStore';
 import type { ConnectionProfile } from '../../../types';
 import NewConnectionDialog from '../../Dialogs/NewConnectionDialog';
-import styles from './WelcomeScreen.module.css';
-
-const CANCEL_SHOW_DELAY = 3000;
-const CONNECT_TIMEOUT = 30000;
+import { useColorTheme } from '../../../hooks/useColorTheme';
+import { readableOn } from '../../../themes';
+import { SERVER_COLORS, serverColor } from '../../../utils/serverColor';
+import { cn } from '../../../styles/ui';
+import styles from './WelcomeScreen.styles';
 
 function ConnectedEmptyState() {
   const { activeConnections, selectedSessionId } = useConnectionStore();
@@ -27,32 +40,18 @@ function ConnectedEmptyState() {
 }
 
 export default function WelcomeScreen() {
-  const { profiles, activeConnections, selectedSessionId, connect, removeProfile } =
+  const { profiles, activeConnections, selectedSessionId, connect, removeProfile, updateProfile } =
     useConnectionStore();
   const { setRootPath, loadDir } = useFileTreeStore();
+  const colorTheme = useColorTheme();
 
   const [showDialog, setShowDialog] = useState(false);
   const [editTarget, setEditTarget] = useState<ConnectionProfile | null>(null);
-  const [connecting, setConnecting] = useState<string | null>(null);
-  const [showCancel, setShowCancel] = useState(false);
+  const connecting = useConnectionStore((s) => s.connecting?.profileId ?? null);
   const [error, setError] = useState<string | null>(null);
-  const cancelledRef = useRef(false);
-  const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   const isConnected =
     !!selectedSessionId && activeConnections.some((c) => c.sessionId === selectedSessionId);
-
-  const clearTimers = () => {
-    timersRef.current.forEach(clearTimeout);
-    timersRef.current = [];
-  };
-
-  const handleCancel = () => {
-    cancelledRef.current = true;
-    clearTimers();
-    setConnecting(null);
-    setShowCancel(false);
-  };
 
   const handleDelete = async (profile: ConnectionProfile) => {
     const ok = await confirm({
@@ -69,27 +68,7 @@ export default function WelcomeScreen() {
   };
 
   const handleConnect = async (profile: ConnectionProfile, startPath?: string) => {
-    cancelledRef.current = false;
-    setConnecting(profile.id);
-    setShowCancel(false);
     setError(null);
-
-    timersRef.current.push(
-      setTimeout(() => {
-        if (!cancelledRef.current) setShowCancel(true);
-      }, CANCEL_SHOW_DELAY),
-    );
-    timersRef.current.push(
-      setTimeout(() => {
-        if (!cancelledRef.current) {
-          cancelledRef.current = true;
-          setConnecting(null);
-          setShowCancel(false);
-          setError('연결 시간이 초과되었습니다 (30초).');
-        }
-      }, CONNECT_TIMEOUT),
-    );
-
     try {
       const rootPath =
         startPath ??
@@ -97,21 +76,18 @@ export default function WelcomeScreen() {
         profile.lastPath ??
         `/home/${profile.username || 'root'}`;
       const sessionId = await connect(profile, rootPath);
-      if (cancelledRef.current) return;
       setRootPath(sessionId, rootPath);
       await loadDir(sessionId, rootPath);
     } catch (e) {
-      if (!cancelledRef.current) setError(String(e));
-    } finally {
-      clearTimers();
-      if (!cancelledRef.current) {
-        setConnecting(null);
-        setShowCancel(false);
-      }
+      if (!(e instanceof ConnectCancelledError)) setError(String(e));
     }
   };
 
-  useEffect(() => () => clearTimers(), []);
+  const handleColor = (profile: ConnectionProfile, color: string) => {
+    updateProfile({ ...profile, color: color || undefined }).catch((e) =>
+      setError(`색상 저장 실패: ${String(e)}`),
+    );
+  };
 
   if (isConnected) {
     return <ConnectedEmptyState />;
@@ -128,22 +104,6 @@ export default function WelcomeScreen() {
       {error && (
         <div className={styles.error} onClick={() => setError(null)}>
           {error}
-        </div>
-      )}
-
-      {connecting && (
-        <div className={styles.connectingBanner}>
-          <Loader2 size={16} className={styles.spinner} />
-          <span>
-            <strong>{profiles.find((p) => p.id === connecting)?.name ?? connecting}</strong>에 연결
-            중...
-          </span>
-          {showCancel && (
-            <button className={styles.cancelBtn} onClick={handleCancel}>
-              <X size={14} />
-              취소
-            </button>
-          )}
         </div>
       )}
 
@@ -165,10 +125,15 @@ export default function WelcomeScreen() {
                   profile.port !== 22 ? `:${profile.port}` : ''
                 }`;
                 const busy = !!connecting;
+                const color = serverColor(profile);
+                const shownColor = color && readableOn(colorTheme, color);
                 return (
                   <ContextMenu.Root key={profile.id}>
                     <ContextMenu.Trigger asChild>
-                      <div className={`${styles.card} ${isConn ? styles.connecting : ''}`}>
+                      <div className={cn(styles.card, isConn && styles.connecting)}>
+                        {shownColor && (
+                          <span className={styles.cardColor} style={{ background: shownColor }} />
+                        )}
                         <div className={styles.cardActions}>
                           <button
                             className={styles.cardActionBtn}
@@ -201,7 +166,11 @@ export default function WelcomeScreen() {
                           {isConn ? (
                             <Loader2 size={14} className={styles.cardSpinner} />
                           ) : (
-                            <Server size={14} className={styles.cardIcon} />
+                            <Server
+                              size={14}
+                              className={styles.cardIcon}
+                              style={{ color: shownColor }}
+                            />
                           )}
                           <span className={styles.cardName} title={profile.name}>
                             {shortName}
@@ -249,9 +218,35 @@ export default function WelcomeScreen() {
                         >
                           <Copy size={12} /> 접속 주소 복사
                         </ContextMenu.Item>
+                        <ContextMenu.Sub>
+                          <ContextMenu.SubTrigger className={styles.ctxItem}>
+                            <Palette size={12} /> 색상
+                            <ChevronRight size={12} className={styles.ctxEnd} />
+                          </ContextMenu.SubTrigger>
+                          <ContextMenu.Portal>
+                            <ContextMenu.SubContent className={styles.ctxMenu}>
+                              {[{ value: '', label: '없음' }, ...SERVER_COLORS].map((c) => (
+                                <ContextMenu.Item
+                                  key={c.value}
+                                  className={styles.ctxItem}
+                                  onSelect={() => handleColor(profile, c.value)}
+                                >
+                                  <span
+                                    className={styles.ctxDot}
+                                    style={{ background: c.value || 'transparent' }}
+                                  />
+                                  {c.label}
+                                  {(color ?? '') === c.value && (
+                                    <Check size={12} className={styles.ctxEnd} />
+                                  )}
+                                </ContextMenu.Item>
+                              ))}
+                            </ContextMenu.SubContent>
+                          </ContextMenu.Portal>
+                        </ContextMenu.Sub>
                         <ContextMenu.Separator className={styles.ctxSeparator} />
                         <ContextMenu.Item
-                          className={`${styles.ctxItem} ${styles.ctxDanger}`}
+                          className={cn(styles.ctxItem, styles.ctxDanger)}
                           disabled={busy}
                           onSelect={() => handleDelete(profile)}
                         >

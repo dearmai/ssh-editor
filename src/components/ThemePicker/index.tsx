@@ -7,7 +7,7 @@ import {
   useSettingsStore,
   type ThemeMode,
 } from '../../stores/settingsStore';
-import styles from './ThemePicker.module.css';
+import styles from './ThemePicker.styles';
 
 const MODE_ICON: Record<ThemeMode, typeof Moon> = {
   dark: Moon,

@@ -1,6 +1,7 @@
 import { Allotment } from 'allotment';
 import { useEffect, useState } from 'react';
 import { nodeKey, useEditorStore, type DropSide, type LayoutNode } from '../../stores/editorStore';
+import { uiSpaceScale, useSettingsStore } from '../../stores/settingsStore';
 import EditorTabs from './EditorTabs';
 import MarkdownPreview from './MarkdownPreview';
 import MonacoPane from './MonacoPane';
@@ -9,9 +10,10 @@ import LargeFileViewer from './LargeFileViewer';
 import HexViewer from './HexViewer';
 import UnloadedPane from './UnloadedPane';
 import WelcomeScreen from './WelcomeScreen';
-import styles from './EditorArea.module.css';
+import { cn } from '../../styles/ui';
+import styles from './EditorArea.styles';
 
-const TAB_BAR_H = 35;
+const TAB_BAR_H = 35; // globals.css 의 --spacing-bar 와 같게
 const EDGE = 0.25; // 가장자리 판정 비율
 type Zone = DropSide | 'center';
 
@@ -19,9 +21,10 @@ type Zone = DropSide | 'center';
 function zoneFromBody(e: React.DragEvent): Zone | null {
   const rect = e.currentTarget.getBoundingClientRect();
   const y = e.clientY - rect.top;
-  if (y < TAB_BAR_H) return null;
+  const barH = TAB_BAR_H * uiSpaceScale(useSettingsStore.getState().uiFontSize);
+  if (y < barH) return null;
   const xf = (e.clientX - rect.left) / rect.width;
-  const yf = (y - TAB_BAR_H) / Math.max(1, rect.height - TAB_BAR_H);
+  const yf = (y - barH) / Math.max(1, rect.height - barH);
   const dl = xf;
   const dr = 1 - xf;
   const dt = yf;
@@ -66,7 +69,7 @@ function GroupView({ groupId }: { groupId: string }) {
 
   return (
     <div
-      className={`${styles.pane} ${isActiveGroup && groupCount > 1 ? styles.paneActive : ''}`}
+      className={cn(styles.pane, isActiveGroup && groupCount > 1 && styles.paneActive)}
       onMouseDown={() => setActiveGroup(groupId)}
       onDragEnter={(e) => {
         if (useEditorStore.getState().draggingTab) e.preventDefault();
@@ -109,7 +112,7 @@ function GroupView({ groupId }: { groupId: string }) {
       ) : (
         <WelcomeScreen />
       )}
-      {zone && <div className={`${styles.dropZone} ${styles[`zone_${zone}`]}`} />}
+      {zone && <div className={cn(styles.dropZone, styles[`zone_${zone}`])} />}
     </div>
   );
 }

@@ -4,9 +4,10 @@ import DOMPurify from 'dompurify';
 import { marked } from 'marked';
 import changelog from '../../../CHANGELOG.md?raw';
 import { version } from '../../../package.json';
-import markdown from '../EditorArea/MarkdownPreview/MarkdownPreview.module.css';
-import dialog from './Dialog.module.css';
-import styles from './ReleaseNotesDialog.module.css';
+import { cn } from '../../styles/ui';
+import markdown from '../EditorArea/MarkdownPreview/MarkdownPreview.styles';
+import dialog from './Dialog.styles';
+import styles from './ReleaseNotesDialog.styles';
 
 // Ship the same changelog as the repository, including offline installations.
 // Repository-relative documentation links are displayed as text in this view.
@@ -20,7 +21,7 @@ export default function ReleaseNotesDialog({ open, onClose }: { open: boolean; o
     <Dialog.Root open={open} onOpenChange={(value) => !value && onClose()}>
       <Dialog.Portal>
         <Dialog.Overlay className={dialog.overlay} />
-        <Dialog.Content className={`${dialog.content} ${styles.content}`}>
+        <Dialog.Content className={cn(dialog.content, styles.content)}>
           <div className={dialog.header}>
             <div>
               <Dialog.Title className={dialog.title}>버전 수정 내역</Dialog.Title>

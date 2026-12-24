@@ -43,6 +43,8 @@ export interface ConnectionProfile {
   separateSessions?: boolean;
   /** 대용량 파일 열기·보기 모드(tail -f, 서버 검색) 허용. 기본은 꺼짐 */
   largeFileView?: boolean;
+  /** 서버 구분 색 ('#rrggbb'). 읽을 때는 utils/serverColor 의 serverColor() 사용 */
+  color?: string | null;
 }
 
 export interface PingInfo {

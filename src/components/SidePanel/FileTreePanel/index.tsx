@@ -28,7 +28,7 @@ import { useEffect, useState, type DragEvent } from 'react';
 import * as ContextMenu from '@radix-ui/react-context-menu';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { sftpCheckWriteAccess, sftpExists } from '../../../ipc/commands';
-import { useConnectionStore } from '../../../stores/connectionStore';
+import { ConnectCancelledError, useConnectionStore } from '../../../stores/connectionStore';
 import { confirm } from '../../../stores/confirmStore';
 import { log } from '../../../stores/logStore';
 import { promptText } from '../../../stores/promptStore';
@@ -39,8 +39,13 @@ import type { ConnectionProfile, FileEntry } from '../../../types';
 import { writeClipboard } from '../../../utils/clipboard';
 import { pasteClipboardInto } from '../../../utils/clipboardPaste';
 import { fileIconFor } from '../../../utils/fileIcon';
+import { useColorTheme } from '../../../hooks/useColorTheme';
+import { splitPathTail } from '../../../utils/pathTail';
+import { serverColor } from '../../../utils/serverColor';
+import { readableOn } from '../../../themes';
 import NewConnectionDialog from '../../Dialogs/NewConnectionDialog';
-import styles from './FileTreePanel.module.css';
+import { cn } from '../../../styles/ui';
+import styles from './FileTreePanel.styles';
 
 /** 디렉토리 경로와 이름을 합쳐 절대 경로 생성 (루트 '/' 중복 슬래시 방지) */
 function joinPath(dir: string, name: string): string {
@@ -249,7 +254,7 @@ export default function FileTreePanel() {
               ))}
               <div className={styles.separator} />
               <DropdownMenu.Item
-                className={`${styles.dirMenuItem} ${isSavedBase ? styles.disabled : ''}`}
+                className={cn(styles.dirMenuItem, isSavedBase && styles.disabled)}
                 disabled={isSavedBase}
                 onSelect={addCurrentAsBase}
               >
@@ -285,7 +290,7 @@ export default function FileTreePanel() {
       <ContextMenu.Root>
         <ContextMenu.Trigger asChild>
           <div
-            className={`${styles.tree} ${dropDir === rootPath ? styles.treeDropActive : ''}`}
+            className={cn(styles.tree, dropDir === rootPath && styles.treeDropActive)}
             tabIndex={0}
             aria-label="서버 파일 목록"
             onMouseDown={(e) => {
@@ -378,9 +383,10 @@ export default function FileTreePanel() {
 }
 
 function EmptyServerList() {
+  const colorTheme = useColorTheme();
   const { profiles, connect, removeProfile } = useConnectionStore();
   const { setRootPath, loadDir } = useFileTreeStore();
-  const [connecting, setConnecting] = useState<string | null>(null);
+  const connecting = useConnectionStore((s) => s.connecting?.profileId ?? null);
   const [error, setError] = useState<string | null>(null);
   const [editTarget, setEditTarget] = useState<ConnectionProfile | null>(null);
 
@@ -399,7 +405,6 @@ function EmptyServerList() {
   };
 
   const handleConnect = async (profile: ConnectionProfile, startPath?: string) => {
-    setConnecting(profile.id);
     setError(null);
     try {
       const rootPath =
@@ -408,9 +413,7 @@ function EmptyServerList() {
       setRootPath(sessionId, rootPath);
       await loadDir(sessionId, rootPath);
     } catch (e) {
-      setError(String(e));
-    } finally {
-      setConnecting(null);
+      if (!(e instanceof ConnectCancelledError)) setError(String(e));
     }
   };
 
@@ -433,9 +436,12 @@ function EmptyServerList() {
       )}
       {profiles.map((p) => {
         const dirs = p.directories ?? [];
+        const ownColor = serverColor(p);
+        const color = ownColor && readableOn(colorTheme, ownColor);
         return (
           <div key={p.id} className={styles.serverGroup}>
             <div className={styles.serverRow}>
+              {color && <span className={styles.serverColor} style={{ background: color }} />}
               <button
                 className={styles.serverItem}
                 onClick={() => handleConnect(p)}
@@ -445,7 +451,7 @@ function EmptyServerList() {
                 {connecting === p.id ? (
                   <Loader2 size={13} className={styles.spin} />
                 ) : (
-                  <Server size={13} />
+                  <Server size={13} style={{ color }} />
                 )}
                 <span className={styles.serverName}>{p.name}</span>
                 <span className={styles.serverHost}>{p.hostname}</span>
@@ -469,18 +475,24 @@ function EmptyServerList() {
             </div>
             {dirs.length > 0 && (
               <div className={styles.serverDirs}>
-                {dirs.map((dir) => (
-                  <button
-                    key={dir}
-                    className={styles.serverDirChip}
-                    onClick={() => handleConnect(p, dir)}
-                    disabled={!!connecting}
-                    title={`${dir} 에서 열기`}
-                  >
-                    <FolderOpen size={10} />
-                    {dir.split('/').filter(Boolean).pop() ?? dir}
-                  </button>
-                ))}
+                {dirs.map((dir) => {
+                  const [head, tail] = splitPathTail(dir);
+                  return (
+                    <button
+                      key={dir}
+                      className={styles.serverDirRow}
+                      onClick={() => handleConnect(p, dir)}
+                      disabled={!!connecting}
+                      title={`${dir} 에서 열기`}
+                    >
+                      <FolderOpen size={10} />
+                      <span className={styles.serverDirPath}>
+                        <span className={cn(styles.serverDirHead, head.length > 2 && styles.serverDirHeadMin)}>{head}</span>
+                        <span className={styles.serverDirTail}>{tail}</span>
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             )}
           </div>
@@ -705,6 +717,7 @@ function FileTreeItem({
   const expanded = isExpanded(connectionId, entry.path);
   const loading = isLoading(connectionId, entry.path);
   const selected = isSelected(connectionId, entry.path);
+  const colorTheme = useColorTheme();
   const { Icon: FileTypeIcon, color: fileIconColor } = entry.isDir
     ? { Icon: File, color: '' }
     : fileIconFor(entry.name);
@@ -733,7 +746,7 @@ function FileTreeItem({
         {/* stopPropagation: 상위(루트) 컨텍스트 메뉴가 동시에 열리는 것을 방지 */}
         <div onContextMenu={(e) => e.stopPropagation()}>
           <div
-            className={`${styles.item} ${selected ? styles.selected : ''} ${isDropTarget ? styles.dropTarget : ''}`}
+            className={cn(styles.item, selected && styles.selected, isDropTarget && styles.dropTarget)}
             tabIndex={0}
             data-paste-dir={dropTargetDir}
             style={{ paddingLeft: depth * 12 + 4 }}
@@ -781,7 +794,7 @@ function FileTreeItem({
               {entry.isDir ? (
                 expanded ? <FolderOpen size={14} /> : <Folder size={14} />
               ) : (
-                <FileTypeIcon size={14} style={{ color: fileIconColor }} />
+                <FileTypeIcon size={14} style={{ color: readableOn(colorTheme, fileIconColor) }} />
               )}
             </span>
             <span className={styles.name}>{entry.name}</span>
@@ -910,7 +923,7 @@ function FileTreeItem({
             <Pencil size={12} /> 이름 변경
           </ContextMenu.Item>
           <ContextMenu.Item
-            className={`${styles.contextItem} ${styles.danger}`}
+            className={cn(styles.contextItem, styles.danger)}
             onSelect={onDelete}
           >
             <Trash2 size={12} /> 삭제

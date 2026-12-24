@@ -8,7 +8,8 @@ import {
 } from '../../ipc/commands';
 import { ALL_FILE_ASSOC_EXTS, FILE_ASSOC_CAUTION, FILE_ASSOC_GROUPS } from '../../utils/fileAssociations';
 import { log } from '../../stores/logStore';
-import styles from './Dialog.module.css';
+import { cn } from '../../styles/ui';
+import styles from './Dialog.styles';
 
 /**
  * 환경설정 > 파일 연결 (Windows 전용)
@@ -150,7 +151,7 @@ export default function FileAssocPanel() {
                 return (
                   <label
                     key={ext}
-                    className={`${styles.assocItem} ${st?.registered ? styles.assocItemOn : ''}`}
+                    className={cn(styles.assocItem, st?.registered && styles.assocItemOn)}
                     title={title}
                   >
                     <input
