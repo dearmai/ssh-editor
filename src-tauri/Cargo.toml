@@ -41,6 +41,7 @@ tokio-native-tls = { version = "0.3" }
 log          = { version = "0.4" }
 async-trait  = { version = "0.1" }
 regex        = { version = "1" }
+glob         = { version = "0.3" }
 memchr       = { version = "2" }
 encoding_rs  = "0.8"
 once_cell    = { version = "1" }
