@@ -10,9 +10,10 @@ const code =
 const table =
   '[&_table]:w-full [&_table]:my-[1em] [&_table]:border-collapse [&_:is(th,td)]:px-2.5 [&_:is(th,td)]:py-1.5 [&_:is(th,td)]:text-left [&_:is(th,td)]:border [&_:is(th,td)]:border-line [&_th]:bg-panel [&_th]:font-semibold';
 
+/* 본문 글자는 text-base 에 에디터 글자 크기를 바꾼 만큼(기본 14px 기준) 더한다 */
 const styles = defineStyles({
   preview: 'flex-1 h-full overflow-y-auto bg-canvas',
-  body: `max-w-[calc(var(--ui-scale)*860px)] mx-auto px-8 pt-6 pb-15 font-ui text-base leading-relaxed text-fg ${headings} ${text} ${code} ${table}`,
+  body: `max-w-[calc(var(--ui-scale)*860px)] mx-auto px-8 pt-6 pb-15 font-ui text-[length:calc(var(--text-base)+var(--editor-font-size,14px)-14px)] leading-relaxed text-fg ${headings} ${text} ${code} ${table}`,
 });
 
 export default styles;

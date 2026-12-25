@@ -1,3 +1,4 @@
+import { DEFAULT_EDITOR_FONT_SIZE } from '../utils/zoom';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { DEFAULT_INDENT, DEFAULT_INDENT_BY_EXT, indentKeyFor, type IndentRule } from '../utils/indent';
@@ -120,7 +121,7 @@ const DEFAULTS: Settings = {
   uiFontSize: DEFAULT_UI_FONT_SIZE,
   uiLineHeight: DEFAULT_LINE_HEIGHT,
   editorFontFamily: DEFAULT_MONO_FONT,
-  editorFontSize: 14,
+  editorFontSize: DEFAULT_EDITOR_FONT_SIZE,
   editorLineHeight: DEFAULT_LINE_HEIGHT,
   terminalFontFamily: DEFAULT_MONO_FONT,
   terminalFontSize: 14,

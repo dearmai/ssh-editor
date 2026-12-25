@@ -1,6 +1,8 @@
 import { defineStyles } from '../../../styles/ui';
 
-const pre = '[&_pre]:font-mono [&_pre]:text-xs [&_pre]:leading-normal [&_pre]:whitespace-pre';
+/* 기본 크기는 text-xs, 에디터 글자 크기를 바꾼 만큼(기본 14px 기준) 따라간다 */
+const pre =
+  '[&_pre]:font-mono [&_pre]:text-[length:calc(var(--text-xs)+var(--editor-font-size,14px)-14px)] [&_pre]:leading-normal [&_pre]:whitespace-pre';
 
 const styles = defineStyles({
   viewer: 'flex flex-col h-full min-h-0 text-fg',

@@ -69,6 +69,7 @@ function GroupView({ groupId }: { groupId: string }) {
 
   return (
     <div
+      data-editor-pane={group.activeTabId ? '' : undefined}
       className={cn(styles.pane, isActiveGroup && groupCount > 1 && styles.paneActive)}
       onMouseDown={() => setActiveGroup(groupId)}
       onDragEnter={(e) => {

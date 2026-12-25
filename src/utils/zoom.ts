@@ -18,6 +18,17 @@ export function nextZoomLevel(level: number, action: ZoomAction): number {
   return clampZoomLevel(clampZoomLevel(level) + (action === 'in' ? 1 : -1));
 }
 
+export const DEFAULT_EDITOR_FONT_SIZE = 14;
+export const MIN_EDITOR_FONT_SIZE = 9;
+export const MAX_EDITOR_FONT_SIZE = 28;
+
+/** 에디터 글자 크기를 1px씩 바꾼다. reset 은 기본 크기로 */
+export function nextEditorFontSize(size: number, action: ZoomAction): number {
+  if (action === 'reset' || !Number.isFinite(size)) return DEFAULT_EDITOR_FONT_SIZE;
+  const next = size + (action === 'in' ? 1 : -1);
+  return Math.min(MAX_EDITOR_FONT_SIZE, Math.max(MIN_EDITOR_FONT_SIZE, next));
+}
+
 type ZoomKey = Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>;
 
 /** Cmd(macOS)/Ctrl + '+'·'-'·'0' 판정. '+' 는 Shift 없이 '=' 로 눌러도 된다 */

@@ -2,12 +2,21 @@ import { listen } from '@tauri-apps/api/event';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { log } from '../stores/logStore';
 import { useSettingsStore } from '../stores/settingsStore';
-import { nextZoomLevel, zoomActionForKey, zoomFactor, type ZoomAction } from './zoom';
+import { nextEditorFontSize, nextZoomLevel, zoomActionForKey, zoomFactor, type ZoomAction } from './zoom';
 
 export function changeZoom(action: ZoomAction) {
   const { zoomLevel, set } = useSettingsStore.getState();
   set('zoomLevel', nextZoomLevel(zoomLevel, action));
 }
+
+function changeEditorFontSize(action: ZoomAction) {
+  const { editorFontSize, set } = useSettingsStore.getState();
+  set('editorFontSize', nextEditorFontSize(editorFontSize, action));
+}
+
+/** 파일이 열린 에디터 패널 (EditorArea 의 data-editor-pane) */
+const inEditorPane = (target: EventTarget | null) =>
+  target instanceof Element && !!target.closest('[data-editor-pane]');
 
 const applyZoom = (level: number) =>
   getCurrentWebview()
@@ -22,6 +31,15 @@ export function installZoom() {
   });
 
   const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
+  // 미리보기·로그 보기처럼 포커스를 받지 않는 화면은 마지막으로 누른 위치로 판정한다
+  let lastPressInEditor = false;
+  window.addEventListener(
+    'pointerdown',
+    (e) => {
+      lastPressInEditor = inEditorPane(e.target);
+    },
+    true,
+  );
   // 편집기의 접기 단축키(Cmd+K 다음 Cmd+0/-/=)는 가로채지 않는다
   let afterChord = false;
   window.addEventListener(
@@ -40,7 +58,9 @@ export function installZoom() {
       if (!action) return;
       e.preventDefault();
       e.stopPropagation();
-      changeZoom(action);
+      const inEditor = e.target === document.body ? lastPressInEditor : inEditorPane(e.target);
+      if (inEditor) changeEditorFontSize(action);
+      else changeZoom(action);
     },
     true, // Monaco·xterm 보다 먼저 처리
   );

@@ -1,3 +1,4 @@
+import { DEFAULT_EDITOR_FONT_SIZE, MAX_EDITOR_FONT_SIZE, MIN_EDITOR_FONT_SIZE } from '../../utils/zoom';
 import * as Dialog from '@radix-ui/react-dialog';
 import { FileSymlink, FolderOpen, Indent, Lock, Palette, Plus, RotateCcw, Type, X } from 'lucide-react';
 import {
@@ -453,10 +454,10 @@ export default function SettingsDialog({ open, onClose }: Props) {
                     <label className={styles.label}>크기 (px)</label>
                     <input
                       type="number"
-                      min={9}
-                      max={28}
+                      min={MIN_EDITOR_FONT_SIZE}
+                      max={MAX_EDITOR_FONT_SIZE}
                       value={s.editorFontSize}
-                      onChange={(e) => s.set('editorFontSize', Number(e.target.value) || 14)}
+                      onChange={(e) => s.set('editorFontSize', Number(e.target.value) || DEFAULT_EDITOR_FONT_SIZE)}
                     />
                   </div>
                   <LineHeightField value={s.editorLineHeight} onChange={(v) => s.set('editorLineHeight', v)} />
